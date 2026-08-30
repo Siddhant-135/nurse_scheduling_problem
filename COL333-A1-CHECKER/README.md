@@ -1,26 +1,29 @@
-# Part A checker
-
-## Evaluate
-
-Clone this repository into the root of your project.
-
-```bash
-git clone https://github.com/AbhinavPJ/COL333-A1-CHECKER.git checker
-```
+### Legacy usage (solver at project root)
 
 From the project root, run:
 
 ```bash
-python checker/check_a.py evaluate
+python3 COL333-A1-CHECKER/check_a.py evaluate S1
+```
+Assuming the folder that contains `part_a.py` is `S1/`. Results are written to `<folder>/evaluation/`:
+
+This creates:
+
+```
+S1/evaluation/
+  solutions/
+    suite_001/
+      test1.json
+      ...
+    suite_002/
+      ...
+  summary.json
+  report.txt
+  analysis.md
 ```
 
-The checker runs `part_a.py` on every test case and reports the number of correct solutions. No additional packages are required.
+To generate a failure breakdown in `analysis.md`:
 
-## Contributing
-
-Contributions to the checker are welcome. You can:
-
-- Add test cases under `test-cases/<suite>/`.
-- Add or update the corresponding model solutions under `model-solutions/<suite>/`.
-- Add new suites, generators, verifier improvements, or other checker fixes.
-- Create a pull request with your changes.
+```bash
+python3 COL333-A1-CHECKER/check_a.py evaluate S1 --analysis
+```

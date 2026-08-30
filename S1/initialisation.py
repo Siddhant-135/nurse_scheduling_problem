@@ -10,7 +10,6 @@ CHAR_TO_CODE = {c: i for i, c in enumerate(SHIFT_CHARS)}
 WORK_COST = (0, 1, 1, 1, 2)
 MORNING = (False, True, False, False, True)
 
-
 class Problem:
     __slots__ = (
         "N", "D", "Ns", "Ng", "m", "a", "e", "T", "days", "K",
