@@ -17,3 +17,6 @@ How are violations counted:
 Initialistion: 
 first initialise the surgical days and use at most 3 Surginal nurses for this, nurse 1 for Di, Di+3, Di+5, 2 for Di+1, Di+4 etc, Nurse 3 for Di+2 etc, prvided these are surgical days, else assign them morning shifts on these days
 Initialiase other uniformly
+
+
+
