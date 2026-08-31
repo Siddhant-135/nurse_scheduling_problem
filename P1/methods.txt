@@ -1,0 +1,19 @@
+method 1: 
+
+A* search: 
+Initialise better
+generate all possible moves: 5ND from a state, 
+keep a hashmap of closed states (been expanded)
+dont add closed states again to frontier
+add unclosed states, then based on heuristics, expand
+
+Heuristics for A*:
+cost so far, i.e. uptil now how many expansions
+current number of violations in the state (admissible heuristic)
+How are violations counted: 
+1. per nurse violations: that are of the violation of H2, H3, H5, H6, H8, H9 count as 1 for each violation
+2. hospital side violation: based on the number of offenders (if one position or allocation is causing many violation treat that as 1 still)
+
+Initialistion: 
+first initialise the surgical days and use at most 3 Surginal nurses for this, nurse 1 for Di, Di+3, Di+5, 2 for Di+1, Di+4 etc, Nurse 3 for Di+2 etc, prvided these are surgical days, else assign them morning shifts on these days
+Initialiase other uniformly
