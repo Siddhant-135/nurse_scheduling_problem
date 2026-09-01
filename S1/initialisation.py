@@ -1,16 +1,20 @@
-"""Greedy multi-seed roster construction for Part A.
+"""Phase 1: greedy multi-seed roster construction.
 
-The constructor keeps local transition laws (H1, H2, H3, H6, H9, B-only-surgical)
-and tries to meet daily cover. H4 leftovers, H5, and H8 are left for correction.
+Enforces local transition laws (H1–H3, H6, H9, B-only-surgical) during fill.
+Defers exact cover (H4), 6-day rest (H5), and K cap (H8) to correction.py.
 """
 
+# Shift codes for compact bytearray roster (index = nurse*D + day).
 R, M, A, E, B = 0, 1, 2, 3, 4
 SHIFT_CHARS = "RMAEB"
 CHAR_TO_CODE = {c: i for i, c in enumerate(SHIFT_CHARS)}
-WORK_COST = (0, 1, 1, 1, 2)
-MORNING = (False, True, False, False, True)
+WORK_COST = (0, 1, 1, 1, 2)  # B counts as 2 toward K (H8).
+MORNING = (False, True, False, False, True)  # M and B contribute to morning cover.
+
 
 class Problem:
+    """Parsed instance: dimensions, quotas, day types, leave mask."""
+
     __slots__ = (
         "N", "D", "Ns", "Ng", "m", "a", "e", "T", "days", "K",
         "is_surg_day", "on_leave", "size",
@@ -29,6 +33,7 @@ class Problem:
         self.K = K
         self.size = N * D
         self.is_surg_day = [ch == "S" for ch in days]
+        # Flat leave bitmap: 1 => must stay R (H9).
         self.on_leave = bytearray(self.size)
         if leaves:
             lim = min(len(leaves), self.size)
@@ -37,10 +42,12 @@ class Problem:
                     self.on_leave[i] = 1
 
     def idx(self, n, d):
+        """Linear index into flat roster."""
         return n * self.D + d
 
 
 def roster_to_json(prob, roster):
+    """Export bytearray roster to assignment JSON keys N{n}_{d}."""
     out = {}
     D = prob.D
     for n in range(prob.N):
@@ -51,7 +58,7 @@ def roster_to_json(prob, roster):
 
 
 def _ok_follow(prev, nxt):
-    """Local successor laws used in initialisation."""
+    """Check H2/H3/H6 successor legality for a single (prev, nxt) pair."""
     if prev == B:
         return nxt == R or nxt == E
     if prev == M:
@@ -62,6 +69,7 @@ def _ok_follow(prev, nxt):
 
 
 def _can_place(prob, roster, n, d, s):
+    """True if s at (n,d) respects leave, B eligibility, and adjacent transitions."""
     i = n * prob.D + d
     if prob.on_leave[i] and s != R:
         return False
@@ -76,26 +84,34 @@ def _can_place(prob, roster, n, d, s):
 
 
 def _place(roster, n, d, D, s):
+    """Write shift s into flat roster."""
     roster[n * D + d] = s
 
 
 def _get(roster, n, d, D):
+    """Read shift at (n,d)."""
     return roster[n * D + d]
 
 
 def _ordered_nurses(N, offset):
+    """Cyclic nurse order; offset varies per day/seed for diversity."""
     return [(offset + k) % N for k in range(N)]
 
 
 def _init_one(prob, offset, fill_order):
+    """Build one greedy roster.
+
+    Per day: (1) place B on S-days, (2) E next day for those nurses,
+    (3) fill M then A/E in fill_order until quotas exhausted or no legal slot.
+    May leave H4/H5/H8 violations.
+    """
     N, D = prob.N, prob.D
-    roster = bytearray(prob.size)  # all R
-    # H9 already satisfied: leaves stay R.
+    roster = bytearray(prob.size)  # all R; leaves already satisfied (H9).
 
     for d in range(D):
         nurses = _ordered_nurses(N, offset + d)
 
-        # 1) surgical B first, at most min(m, a), at least 1 on S days if possible
+        # H7: at least one B on surgical days when cover allows.
         b_target = 0
         if prob.is_surg_day[d] and min(prob.m, prob.a) >= 1:
             b_target = 1
@@ -114,7 +130,7 @@ def _init_one(prob, offset, fill_order):
                 if len(placed_b) >= b_target:
                     break
 
-        # 2) evening on the day after each B, if free and legal
+        # H6-friendly: E on day after B when legal (B -> R|E only).
         if d + 1 < D:
             for n in placed_b:
                 if _get(roster, n, d + 1, D) != R:
@@ -122,7 +138,7 @@ def _init_one(prob, offset, fill_order):
                 if _can_place(prob, roster, n, d + 1, E):
                     _place(roster, n, d + 1, D, E)
 
-        # current cover after B / pre-placed E
+        # Count partial daily cover (B counts toward M and A).
         cov_m = 0
         cov_a = 0
         cov_e = 0
@@ -135,10 +151,10 @@ def _init_one(prob, offset, fill_order):
             if s == E:
                 cov_e += 1
 
-        # 3) mornings, then remaining slots in fill_order
         need = {M: max(0, prob.m - cov_m), A: max(0, prob.a - cov_a), E: max(0, prob.e - cov_e)}
 
         def fill(shift):
+            """Assign shift to next legal resting nurse until deficit cleared."""
             left = need[shift]
             if left <= 0:
                 return
@@ -163,7 +179,11 @@ def _init_one(prob, offset, fill_order):
 
 
 def _cheap_h(prob, roster):
-    """Lightweight leftover score for ranking seeds (H4/H5/H7/H8 mainly)."""
+    """Seed-ranking heuristic (not used in search).
+
+    Sum of |cover error| per day + H7/H7' penalties + streak/load overruns.
+    Lower = closer to feasible; picks best seeds for correction.
+    """
     N, D = prob.N, prob.D
     score = 0
     for d in range(D):
@@ -209,7 +229,10 @@ def _cheap_h(prob, roster):
 
 
 def initialize_seeds(prob, n_seeds=6):
-    """Build several cheap greedy rosters and keep the best unique ones."""
+    """Generate n_seeds diverse greedy rosters ranked by _cheap_h.
+
+    Varies cyclic offset and M/A/E fill order; deduplicates by roster bytes.
+    """
     orders = (
         (M, A, E),
         (M, E, A),
@@ -221,7 +244,6 @@ def initialize_seeds(prob, n_seeds=6):
     seen = set()
     ranked = []
     seed_i = 0
-    # more offsets than requested; we keep the best unique
     max_try = max(n_seeds * 3, 6)
     while seed_i < max_try and len(ranked) < n_seeds * 2:
         offset = seed_i

@@ -4,69 +4,42 @@ import csv
 import importlib
 import io
 import json
+import os
 import subprocess
 import sys
 import time
 import uuid
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from solution_config import iter_cases, load_solution_config, resolve_checker
+
 CHECKER = Path(__file__).resolve().parent
 
-
-@dataclass
-class RunConfig:
-    root: Path
-    checker: Path = CHECKER
-    evaluation_root: Path | None = None
-    write_analysis: bool = False
-
-    def __post_init__(self):
-        self.root = self.root.resolve()
-        if self.evaluation_root is None:
-            self.evaluation_root = self.root / 'evaluation'
-
-    @property
-    def uses_evaluation_dir(self):
-        return self.evaluation_root != self.checker / 'solutions'
-
-    def solutions_dir(self, suite_name):
-        if self.uses_evaluation_dir:
-            return self.evaluation_root / 'solutions' / suite_name
-        return self.checker / 'solutions' / suite_name
-
-    def ensure_layout(self):
-        if not self.uses_evaluation_dir:
-            return
-        self.evaluation_root.mkdir(parents=True, exist_ok=True)
-        (self.evaluation_root / 'solutions').mkdir(parents=True, exist_ok=True)
-        analysis_path = self.evaluation_root / 'analysis.md'
-        if not analysis_path.exists():
-            analysis_path.write_text(
-                '# Evaluation analysis\n\n'
-                'Run with `--analysis` to generate a failure breakdown here, '
-                'or add notes manually after reviewing results.\n',
-                encoding='utf-8',
-            )
+PROFILE_FIELDS = [
+    'run_at',
+    'suite',
+    'test',
+    'total_us',
+    'maxflow_us',
+    'search_us',
+    'maxflow_calls',
+    'solver_success',
+    'verified_correct',
+]
 
 
-def resolve_config(solution_dir=None, write_analysis=False):
-    if solution_dir is None:
-        root = CHECKER.parent
-        evaluation_root = CHECKER / 'solutions'
-    else:
-        root = Path(solution_dir)
-        evaluation_root = root / 'evaluation'
+def resolve_config(solution_dir):
+    root = Path(solution_dir).resolve()
     if not (root / 'part_a.py').is_file():
         raise FileNotFoundError(f'part_a.py not found in {root}')
-    return RunConfig(root=root, evaluation_root=evaluation_root, write_analysis=write_analysis)
+    return root, root / 'evaluation', load_solution_config(root)
 
 
 def load_verifier(root):
-    root = str(root.resolve())
-    if root not in sys.path:
-        sys.path.insert(0, root)
+    root_str = str(root.resolve())
+    if root_str not in sys.path:
+        sys.path.insert(0, root_str)
     if 'verifier' in sys.modules:
         return importlib.reload(sys.modules['verifier'])
     import verifier
@@ -78,15 +51,13 @@ def read_json(path):
         return json.load(file)
 
 
-def suites(config):
-    test_root = config.checker / 'test-cases'
-    if not test_root.is_dir():
-        return []
-    return sorted(path for path in test_root.iterdir() if path.is_dir() and any(path.glob('*.csv')))
+def write_json(path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj, indent=2), encoding='utf-8')
 
 
-def expected_type(config, input_path):
-    model_path = config.checker / 'model-solutions' / input_path.parent.name / f'{input_path.stem}.json'
+def expected_type(checker, input_path):
+    model_path = checker / 'model-solutions' / input_path.parent.name / f'{input_path.stem}.json'
     try:
         return 'empty' if read_json(model_path) == {} else 'valid'
     except (OSError, json.JSONDecodeError):
@@ -101,8 +72,8 @@ def verify_solution(verifier, instance, solution):
         return False
 
 
-def is_correct(config, verifier, instance, input_path, solution):
-    if expected_type(config, input_path) == 'empty':
+def is_correct(checker, verifier, instance, input_path, solution):
+    if expected_type(checker, input_path) == 'empty':
         return solution == {}
     return verify_solution(verifier, instance, solution)
 
@@ -116,262 +87,227 @@ def timeout_for(input_path):
         return 30.0
 
 
-def solve_to_temp(config, input_path, directory, timeout=None):
-    directory = directory.resolve()
-    directory.mkdir(parents=True, exist_ok=True)
-    temporary_path = directory / f'.{input_path.stem}.{uuid.uuid4().hex}.tmp'
+def run_solver(root, input_path, out_path, timing_path, profiling):
+    out_path = out_path.resolve()
+    timing_path = timing_path.resolve()
+    env = os.environ.copy()
+    if profiling:
+        env['PROFILE'] = '1'
+        env['TIMING_PATH'] = str(timing_path)
+    else:
+        env.pop('PROFILE', None)
+        env.pop('TIMING_PATH', None)
     command = [
         sys.executable,
-        str(config.root / 'part_a.py'),
+        str(root / 'part_a.py'),
         str(input_path.resolve()),
-        str(temporary_path),
+        str(out_path.resolve()),
     ]
-    timeout = timeout or timeout_for(input_path)
+    timeout = timeout_for(input_path)
     try:
         completed = subprocess.run(
             command,
-            cwd=config.root,
+            cwd=root,
+            env=env,
             capture_output=True,
             text=True,
             timeout=timeout,
         )
     except subprocess.TimeoutExpired:
-        temporary_path.unlink(missing_ok=True)
+        out_path.unlink(missing_ok=True)
+        timing_path.unlink(missing_ok=True)
         return None, f'timeout after {timeout:g}s'
-    if completed.returncode != 0 or not temporary_path.exists():
-        temporary_path.unlink(missing_ok=True)
-        detail = completed.stderr.strip() if completed.returncode != 0 and completed.stderr.strip() else 'solver failed'
+    if completed.returncode != 0 or not out_path.is_file():
+        out_path.unlink(missing_ok=True)
+        timing_path.unlink(missing_ok=True)
+        detail = completed.stderr.strip() if completed.stderr.strip() else 'solver failed'
         return None, detail
     try:
-        solution = read_json(temporary_path)
+        return read_json(out_path), None
     except (OSError, json.JSONDecodeError):
-        temporary_path.unlink(missing_ok=True)
+        out_path.unlink(missing_ok=True)
+        timing_path.unlink(missing_ok=True)
         return None, 'invalid JSON'
-    return (temporary_path, solution), None
 
 
-@dataclass
-class CaseResult:
-    suite: str
-    test: str
-    status: str
-    correct: bool
-    error: str | None = None
+def append_profile(csv_path, row):
+    write_header = not csv_path.is_file()
+    with csv_path.open('a', newline='', encoding='utf-8') as file:
+        writer = csv.DictWriter(file, fieldnames=PROFILE_FIELDS)
+        if write_header:
+            writer.writeheader()
+        writer.writerow({key: row.get(key, '') for key in PROFILE_FIELDS})
 
 
-@dataclass
-class EvaluationReport:
-    solution_dir: str
-    started_at: str
-    duration_seconds: float
-    total: int = 0
-    correct: int = 0
-    suites: dict = field(default_factory=dict)
-    failures: list = field(default_factory=list)
-
-    @property
-    def pass_rate(self):
-        return (self.correct / self.total) if self.total else 0.0
-
-    def to_dict(self):
-        return {
-            'solution_dir': self.solution_dir,
-            'started_at': self.started_at,
-            'duration_seconds': round(self.duration_seconds, 2),
-            'total': self.total,
-            'correct': self.correct,
-            'pass_rate': round(self.pass_rate, 4),
-            'suites': self.suites,
-            'failures': self.failures,
-        }
+def suite_stats(suite_correct, suite_total):
+    rate = (suite_correct / suite_total) if suite_total else 0.0
+    return {
+        'correct': suite_correct,
+        'total': suite_total,
+        'pass_rate': round(rate, 4),
+        'pass_rate_pct': round(rate * 100, 2),
+        'complete': suite_correct == suite_total and suite_total > 0,
+    }
 
 
-def write_report_files(config, report):
-    if not config.uses_evaluation_dir:
-        return
-    summary_path = config.evaluation_root / 'summary.json'
-    report_path = config.evaluation_root / 'report.txt'
-    summary_path.write_text(json.dumps(report.to_dict(), indent=2), encoding='utf-8')
-    lines = [
-        f'Solution folder: {report.solution_dir}',
-        f'Started at: {report.started_at}',
-        f'Duration: {report.duration_seconds:.2f}s',
-        f'Correct: {report.correct}/{report.total} ({100 * report.pass_rate:.1f}%)',
-        '',
-    ]
-    for suite_name, stats in report.suites.items():
-        lines.append(f'{suite_name}: {stats["correct"]}/{stats["total"]} ({100 * stats["pass_rate"]:.1f}%)')
-    if report.failures:
-        lines.extend(['', 'Failures:'])
-        for failure in report.failures:
-            detail = failure['error'] or 'incorrect solver output'
-            lines.append(f"- {failure['suite']}/{failure['test']}: {detail}")
-    report_path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+def build_run_record(root, started_at, duration, total, correct, suites_out, failures, analysis):
+    pass_rate = (correct / total) if total else 0.0
+    complete_count = sum(1 for stats in suites_out.values() if stats['complete'])
+    suite_count = len(suites_out)
+    complete_pct = (100 * complete_count / suite_count) if suite_count else 0.0
+    record = {
+        'run_at': started_at,
+        'solution_dir': str(root),
+        'duration_seconds': round(duration, 2),
+        'total': total,
+        'correct': correct,
+        'pass_rate': round(pass_rate, 4),
+        'pass_rate_pct': round(pass_rate * 100, 2),
+        'suites': suites_out,
+        'suites_complete': complete_count,
+        'suites_total': suite_count,
+        'suites_complete_pct': round(complete_pct, 2),
+    }
+    if analysis:
+        record['failures'] = failures
+    return record
 
 
-def write_analysis(config, report):
-    if not config.write_analysis or not config.uses_evaluation_dir:
-        return
-    failures_by_suite = {}
-    for failure in report.failures:
-        failures_by_suite.setdefault(failure['suite'], []).append(failure)
-    lines = [
-        '# Evaluation analysis',
-        '',
-        f'- Solution folder: `{report.solution_dir}`',
-        f'- Run at: {report.started_at}',
-        f'- Duration: {report.duration_seconds:.2f}s',
-        f'- Score: **{report.correct}/{report.total}** ({100 * report.pass_rate:.1f}%)',
-        '',
-        '## Suite breakdown',
-        '',
-        '| Suite | Correct | Total | Pass rate |',
-        '| --- | ---: | ---: | ---: |',
-    ]
-    for suite_name, stats in report.suites.items():
-        lines.append(
-            f'| {suite_name} | {stats["correct"]} | {stats["total"]} | {100 * stats["pass_rate"]:.1f}% |'
-        )
-    lines.extend(['', '## Failures by suite', ''])
-    if not report.failures:
-        lines.append('All tests passed.')
+def aggregate_runs(runs):
+    total_tests = sum(run['total'] for run in runs)
+    total_correct = sum(run['correct'] for run in runs)
+    rate = (total_correct / total_tests) if total_tests else 0.0
+    return {
+        'runs': len(runs),
+        'total_tests': total_tests,
+        'correct': total_correct,
+        'pass_rate': round(rate, 4),
+        'pass_rate_pct': round(rate * 100, 2),
+    }
+
+
+def append_summary(summary_path, run_record):
+    if summary_path.is_file():
+        data = read_json(summary_path)
+        runs = data.get('runs', [])
     else:
-        for suite_name in sorted(failures_by_suite):
-            items = failures_by_suite[suite_name]
-            lines.append(f'### {suite_name} ({len(items)} failures)')
-            lines.append('')
-            for item in items:
-                detail = item['error'] or 'incorrect solver output'
-                lines.append(f'- `{item["test"]}`: {detail}')
-            lines.append('')
-        lines.extend([
-            '## Notes',
-            '',
-            'Add manual investigation notes below.',
-            '',
-        ])
-    (config.evaluation_root / 'analysis.md').write_text('\n'.join(lines), encoding='utf-8')
+        runs = []
+    runs.append(run_record)
+    write_json(summary_path, {'runs': runs, 'sum': aggregate_runs(runs)})
 
 
-def overwrite_models(config):
-    verifier = load_verifier(config.root)
-    started_at = time.time()
-    updated = 0
-    failures = 0
-    attempted = 0
-    for suite in suites(config):
-        model_dir = config.checker / 'model-solutions' / suite.name
-        for input_path in sorted(suite.glob('*.csv')):
-            attempted += 1
-            result, error = solve_to_temp(config, input_path, model_dir, timeout=60)
-            if error:
-                failures += 1
-                print(f'FAIL {suite.name}/{input_path.name}: {error}')
-                print(f'Progress: {updated} out of {attempted} correct so far in {time.time() - started_at:.2f} seconds', flush=True)
-                continue
-            temporary_path, solution = result
-            instance = verifier.read_input(str(input_path))
-            if not is_correct(config, verifier, instance, input_path, solution):
-                temporary_path.unlink(missing_ok=True)
-                failures += 1
-                print(f'FAIL {suite.name}/{input_path.name}: solver output is not correct')
-                print(f'Progress: {updated} out of {attempted} correct so far in {time.time() - started_at:.2f} seconds', flush=True)
-                continue
-            temporary_path.replace(model_dir / f'{input_path.stem}.json')
-            updated += 1
-            print(f'Progress: {updated} out of {attempted} correct so far in {time.time() - started_at:.2f} seconds', flush=True)
-        print(f'{suite.name}: overwritten')
-    print(f'Model solutions updated: {updated}; failures: {failures}')
-    return failures == 0
+def append_failures(failures_path, started_at, failures):
+    if failures_path.is_file():
+        data = read_json(failures_path)
+        runs = data.get('runs', [])
+    else:
+        runs = []
+    runs.append({'run_at': started_at, 'failures': failures})
+    total_failures = sum(len(run['failures']) for run in runs)
+    write_json(failures_path, {
+        'runs': runs,
+        'sum': {'runs': len(runs), 'total_failures': total_failures},
+    })
 
 
-def evaluate(config):
-    verifier = load_verifier(config.root)
-    config.ensure_layout()
-    started_at = time.time()
+def evaluate_folder(root, evaluation_root, solution_cfg):
+    evaluation_root.mkdir(parents=True, exist_ok=True)
+    checker = resolve_checker(root, solution_cfg, CHECKER)
+    verifier = load_verifier(root)
+
+    summary_path = (root / solution_cfg['summary_json']).resolve()
+    profile_csv = (root / solution_cfg['profile_csv']).resolve()
+    failures_path = (root / solution_cfg['failures_json']).resolve()
+    solutions_root = (root / solution_cfg['solutions_dir']).resolve()
+
     started_iso = datetime.now(timezone.utc).isoformat()
+    t0 = time.time()
     correct = 0
     attempted = 0
-    report = EvaluationReport(
-        solution_dir=str(config.root),
-        started_at=started_iso,
-        duration_seconds=0.0,
+    failures = []
+    suites_out = {}
+    profiling = bool(solution_cfg.get('profiling'))
+    analysis = bool(solution_cfg.get('analysis'))
+    save_solutions = bool(solution_cfg.get('save_solutions'))
+
+    for input_path in iter_cases(checker, solution_cfg):
+        suite = input_path.parent.name
+        test = input_path.name
+        suites_out.setdefault(suite, {'correct': 0, 'total': 0})
+
+        attempted += 1
+        suites_out[suite]['total'] += 1
+
+        token = uuid.uuid4().hex
+        out_path = evaluation_root / f'.{input_path.stem}.{token}.out'
+        timing_path = evaluation_root / f'.{input_path.stem}.{token}.timing'
+
+        solution, error = run_solver(root, input_path, out_path, timing_path, profiling)
+        if save_solutions and solution is not None:
+            write_json(solutions_root / suite / f'{input_path.stem}.json', solution)
+        out_path.unlink(missing_ok=True)
+
+        instance = verifier.read_input(str(input_path))
+        if error:
+            ok = False
+            fail_error = error
+        else:
+            ok = is_correct(checker, verifier, instance, input_path, solution)
+            fail_error = None if ok else 'incorrect'
+
+        if ok:
+            correct += 1
+            suites_out[suite]['correct'] += 1
+        elif analysis:
+            failures.append({'suite': suite, 'test': test, 'error': fail_error})
+
+        if profiling and timing_path.is_file():
+            timing = read_json(timing_path)
+            timing_path.unlink(missing_ok=True)
+            append_profile(profile_csv, {
+                'run_at': started_iso,
+                'suite': suite,
+                'test': test,
+                'total_us': timing.get('total_us', ''),
+                'maxflow_us': timing.get('maxflow_us', ''),
+                'search_us': timing.get('search_us', ''),
+                'maxflow_calls': timing.get('maxflow_calls', ''),
+                'solver_success': int(bool(timing.get('solver_success'))),
+                'verified_correct': int(ok),
+            })
+        else:
+            timing_path.unlink(missing_ok=True)
+
+        print(f"{'PASS' if ok else 'FAIL'} {suite}/{test}", flush=True)
+
+    suites_final = {
+        name: suite_stats(stats['correct'], stats['total'])
+        for name, stats in sorted(suites_out.items())
+    }
+    duration = time.time() - t0
+    run_record = build_run_record(
+        root, started_iso, duration, attempted, correct, suites_final, failures, analysis,
     )
-    for suite in suites(config):
-        suite_correct = 0
-        suite_total = 0
-        solution_dir = config.solutions_dir(suite.name)
-        for input_path in sorted(suite.glob('*.csv')):
-            suite_total += 1
-            attempted += 1
-            result, error = solve_to_temp(config, input_path, solution_dir)
-            case = CaseResult(
-                suite=suite.name,
-                test=input_path.name,
-                status='fail' if error else 'unknown',
-                correct=False,
-                error=error,
-            )
-            if error:
-                print(f'FAIL {suite.name}/{input_path.name}: {error}')
-                print(f'Progress: {correct} out of {attempted} correct so far in {time.time() - started_at:.2f} seconds', flush=True)
-                report.failures.append({'suite': suite.name, 'test': input_path.name, 'error': error})
-                continue
-            temporary_path, candidate = result
-            temporary_path.replace(solution_dir / f'{input_path.stem}.json')
-            instance = verifier.read_input(str(input_path))
-            candidate_correct = is_correct(config, verifier, instance, input_path, candidate)
-            case.correct = candidate_correct
-            case.status = 'pass' if candidate_correct else 'fail'
-            if candidate_correct:
-                correct += 1
-                suite_correct += 1
-            else:
-                print(f'FAIL {suite.name}/{input_path.name}: incorrect solver output')
-                report.failures.append({'suite': suite.name, 'test': input_path.name, 'error': None})
-            print(f'Progress: {correct} out of {attempted} correct so far in {time.time() - started_at:.2f} seconds', flush=True)
-        suite_rate = (suite_correct / suite_total) if suite_total else 0.0
-        report.suites[suite.name] = {
-            'correct': suite_correct,
-            'total': suite_total,
-            'pass_rate': round(suite_rate, 4),
-        }
-        print(f'{suite.name}: correct {suite_correct}/{suite_total}')
-    report.total = attempted
-    report.correct = correct
-    report.duration_seconds = time.time() - started_at
-    write_report_files(config, report)
-    write_analysis(config, report)
+    append_summary(summary_path, run_record)
+    if analysis:
+        append_failures(failures_path, started_iso, failures)
+
     print(f'Correct: {correct}/{attempted}')
-    if config.uses_evaluation_dir:
-        print(f'Evaluation output: {config.evaluation_root}')
+    print(f'Wrote {summary_path}')
+    if profiling:
+        print(f'Appended {profile_csv}')
+    if analysis:
+        print(f'Wrote {failures_path}')
+    if save_solutions:
+        print(f'Wrote solutions under {solutions_root}')
     return correct == attempted
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description='Evaluate Part A solutions against COL333 test cases.')
-    subparsers = parser.add_subparsers(dest='command', required=True)
-
-    evaluate_parser = subparsers.add_parser('evaluate', help='Run the solver on all test cases and verify outputs.')
-    evaluate_parser.add_argument(
+    parser = argparse.ArgumentParser(description='Evaluate a Part A solution folder against COL333 test cases.')
+    parser.add_argument(
         'solution_dir',
-        nargs='?',
-        default=None,
-        help='Folder containing part_a.py (default: parent directory of the checker). '
-             'Outputs are written to <solution_dir>/evaluation/.',
-    )
-    evaluate_parser.add_argument(
-        '--analysis',
-        action='store_true',
-        help='Write failure breakdown to <solution_dir>/evaluation/analysis.md.',
-    )
-
-    overwrite_parser = subparsers.add_parser('overwrite', help='Regenerate checker model solutions using a solver folder.')
-    overwrite_parser.add_argument(
-        'solution_dir',
-        nargs='?',
-        default=None,
-        help='Folder containing part_a.py (default: parent directory of the checker).',
+        help='Folder containing part_a.py and optional config.yaml.',
     )
     return parser
 
@@ -380,16 +316,11 @@ def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
-        config = resolve_config(
-            solution_dir=args.solution_dir,
-            write_analysis=getattr(args, 'analysis', False),
-        )
+        root, evaluation_root, solution_cfg = resolve_config(args.solution_dir)
     except FileNotFoundError as exc:
         print(exc, file=sys.stderr)
         return 2
-    if args.command == 'overwrite':
-        return 0 if overwrite_models(config) else 1
-    return 0 if evaluate(config) else 1
+    return 0 if evaluate_folder(root, evaluation_root, solution_cfg) else 1
 
 
 if __name__ == '__main__':

@@ -5,9 +5,13 @@ import sys
 import time
 from bisect import bisect_right
 from collections import deque
+import os
+from pathlib import Path
+
+PROFILE = {"maxflow_us": 0, "search_us": 0, "maxflow_calls": 0}
+PROFILING = os.environ.get("PROFILE") == "1"
 
 MORNING_LIKE = {"M", "B"}
-
 
 def parse_input(input_csv):
     """Reads the CSV and initializes problem variables."""
@@ -216,7 +220,13 @@ def _try_matching(prob, day_type, pool, states, x_b, variant=0):
         if cap[shift] > 0:
             mf.add_edge(node, SINK, cap[shift])
 
+    if PROFILING:
+        t0 = time.perf_counter()
     flow = mf.run(SRC, SINK, required)
+    if PROFILING:
+        PROFILE["maxflow_us"] += int((time.perf_counter() - t0) * 1_000_000)
+        PROFILE["maxflow_calls"] += 1
+
     if flow != required:
         return None
 
@@ -307,7 +317,10 @@ def build_frame(prob, day, states):
 
 
 def search(prob, deadline):
+    t_search = time.perf_counter() if PROFILING else None
     if not feasibility_precheck(prob):
+        if PROFILING:
+            PROFILE["search_us"] = int((time.perf_counter() - t_search) * 1_000_000)
         return None
 
     states = init_states(prob)
@@ -356,8 +369,12 @@ def search(prob, deadline):
             frames.pop()
             day -= 1
             if day < 0:
+                if PROFILING:
+                    PROFILE["search_us"] = int((time.perf_counter() - t_search) * 1_000_000)
                 return None
 
+    if PROFILING:
+        PROFILE["search_us"] = int((time.perf_counter() - t_search) * 1_000_000)
     return roster
 
 
@@ -382,7 +399,9 @@ def _valid_instance(N, D, Ns, Ng, m, a, e, days, leaves):
 
 
 def write_json(path, obj):
-    with open(path, "w") as f:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w") as f:
         json.dump(obj, f, separators=(",", ":"))
 
 
@@ -390,7 +409,10 @@ def main():
     if len(sys.argv) != 3:
         return
     out_path = sys.argv[2]
+    if PROFILING:
+        PROFILE.update({"maxflow_us": 0, "search_us": 0, "maxflow_calls": 0})
     start = time.time()
+    t_start = time.perf_counter()
     try:
         N, D, Ns, Ng, m, a, e, T, days, K, leaves = parse_input(sys.argv[1])
     except (OSError, ValueError, KeyError, StopIteration):
@@ -410,6 +432,15 @@ def main():
 
     prob = Problem(N, D, Ns, Ng, m, a, e, T, days, K, leaves)
     roster = search(prob, deadline)
+    timing_path = os.environ.get("TIMING_PATH")
+    if timing_path:
+        write_json(timing_path, {
+            "total_us": int((time.perf_counter() - t_start) * 1_000_000),
+            "maxflow_us": PROFILE["maxflow_us"],
+            "search_us": PROFILE["search_us"],
+            "maxflow_calls": PROFILE["maxflow_calls"],
+            "solver_success": roster is not None,
+        })
     if roster is None:
         write_json(out_path, {})
         return

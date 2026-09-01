@@ -1,0 +1,18 @@
+checker: ../COL333-A1-CHECKER
+
+suites:
+  suite_001: 0
+  suite_002: 1
+  suite_003: 0
+
+# null = use suites above; or e.g. [suite_002/test1]
+tests: null
+
+profiling: true
+analysis: true
+save_solutions: false
+
+summary_json: evaluation/summary.json
+profile_csv: evaluation/profile.csv
+failures_json: evaluation/failures.json
+solutions_dir: evaluation/solutions

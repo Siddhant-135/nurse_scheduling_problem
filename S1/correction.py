@@ -1,7 +1,7 @@
-"""Bounded A*-style repair from a greedy roster.
+"""Phase 2: bounded A*-style repair from greedy seeds.
 
-Heuristic h is a weighted count of remaining hard-constraint violations.
-It is not admissible; the search is for feasibility, not optimality.
+h = weighted violation count (inadmissible). f = g + w*h, g = edit depth.
+Goal: h == 0 (all hard constraints). Returns None if budget exhausted.
 """
 
 import heapq
@@ -10,6 +10,7 @@ import time
 from initialisation import A, B, E, M, R, WORK_COST
 
 
+# Heuristic term weights: cover/surgical B dominate, then transitions/load/streaks.
 W_COVER = 6
 W_SURG = 10
 W_TRANS = 4
@@ -19,6 +20,8 @@ W_G_B = 10
 
 
 class _Caches:
+    """Incremental violation stats; h recomputed on each _apply."""
+
     __slots__ = ("cm", "ca", "ce", "cb", "load", "trans", "streak", "h")
 
     def __init__(self, cm, ca, ce, cb, load, trans, streak, h):
@@ -33,6 +36,7 @@ class _Caches:
 
 
 def _trans_bad(prev, nxt):
+    """True if (prev, nxt) violates H2, H3, or H6."""
     if prev == B and nxt != R and nxt != E:
         return True
     if (prev == M or prev == B) and (nxt == M or nxt == B):
@@ -43,6 +47,7 @@ def _trans_bad(prev, nxt):
 
 
 def _cover_pen(prob, d, cm, ca, ce, cb):
+    """H4 + H7 penalty for day d: |M-cover| + |A-cover| + |E-cover| + B rules."""
     p = W_COVER * (
         abs(cm[d] + cb[d] - prob.m)
         + abs(ca[d] + cb[d] - prob.a)
@@ -57,6 +62,7 @@ def _cover_pen(prob, d, cm, ca, ce, cb):
 
 
 def _build_caches(prob, roster):
+    """Full scan: daily counts, per-nurse load, transition/streak violations, h."""
     N, D = prob.N, prob.D
     cm = [0] * D
     ca = [0] * D
@@ -99,6 +105,7 @@ def _build_caches(prob, roster):
 
 
 def _legal_value(prob, n, d, s):
+    """Static legality: leave => R only; B => surgical nurse on S-day."""
     if prob.on_leave[n * prob.D + d]:
         return s == R
     if s == B:
@@ -107,12 +114,17 @@ def _legal_value(prob, n, d, s):
 
 
 def _windows_of(D, d):
+    """All 6-day windows that include day d (for H5 incremental update)."""
     if D < 6:
         return range(0)
     return range(max(0, d - 5), min(d, D - 6) + 1)
 
 
 def _apply(prob, roster, caches, n, d, new):
+    """Mutate roster and caches in-place for one cell change; returns old shift.
+
+    Delta-updates cover, load (H8), transitions (H2/H3/H6), streaks (H5), and h.
+    """
     D = prob.D
     i = n * D + d
     old = roster[i]
@@ -194,6 +206,7 @@ def _apply(prob, roster, caches, n, d, new):
 
 
 def _clone_caches(c):
+    """Shallow copy of mutable cache arrays for branching."""
     return _Caches(
         c.cm[:], c.ca[:], c.ce[:], c.cb[:],
         c.load[:], c.trans, c.streak, c.h,
@@ -201,6 +214,7 @@ def _clone_caches(c):
 
 
 def _focus_days(prob, roster, caches):
+    """Days to repair first: worst cover, then bad transitions, then H5 windows."""
     days = []
     seen = set()
 
@@ -246,6 +260,7 @@ def _focus_days(prob, roster, caches):
 
 
 def _wanted_shifts(prob, caches, d):
+    """Shift types likely to reduce cover penalty on day d (deficits first, R if surplus)."""
     need_m = prob.m - (caches.cm[d] + caches.cb[d])
     need_a = prob.a - (caches.ca[d] + caches.cb[d])
     need_e = prob.e - caches.ce[d]
@@ -268,6 +283,7 @@ def _wanted_shifts(prob, caches, d):
 
 
 def _priority_nurses(prob, roster, d, need_m, need_a, need_e):
+    """Nurse order for move generation: surplus workers, then rest, then others."""
     D = prob.D
     rest = []
     surplus = []
@@ -287,8 +303,11 @@ def _priority_nurses(prob, roster, d, need_m, need_a, need_e):
 
 
 def _collect_moves(prob, roster, caches, max_neighbors):
-    """Evaluate targeted edits in-place; clone only the best few."""
-    best = []  # list of (h, n, d, new) or (h, 'swap', n1, n2, d)
+    """Probe edits on focus days; keep top max_neighbors by lowest resulting h.
+
+    Move types: set (n,d,s) or same-day swap. Evaluated via trial _apply + undo.
+    """
+    best = []
     seen = set()
     days = _focus_days(prob, roster, caches)
 
@@ -346,7 +365,6 @@ def _collect_moves(prob, roster, caches, max_neighbors):
                     consider_set(n, d, s)
             if cur != R:
                 consider_set(n, d, R)
-        # a few swaps: surplus worker with a resting nurse
         rest = [n for n in nurses if roster[n * prob.D + d] == R][:6]
         surplus = [n for n in nurses if roster[n * prob.D + d] != R][:6]
         for n1 in surplus:
@@ -366,6 +384,7 @@ def _collect_moves(prob, roster, caches, max_neighbors):
 
 
 def _materialize(prob, roster, caches, move):
+    """Clone roster+caches and apply one move permanently (search branch)."""
     nroster = bytearray(roster)
     ncaches = _clone_caches(caches)
     if move[1] == "swap":
@@ -381,6 +400,7 @@ def _materialize(prob, roster, caches, move):
 
 
 def _greedy_descent(prob, roster, deadline, steps):
+    """Hill-climb: repeatedly take lowest-h improving move until stuck or h==0."""
     caches = _build_caches(prob, roster)
     if caches.h == 0:
         return roster, caches
@@ -403,10 +423,16 @@ def _greedy_descent(prob, roster, deadline, steps):
 
 
 def is_feasible(prob, roster):
+    """True iff h == 0 (all weighted violations cleared)."""
     return _build_caches(prob, roster).h == 0
 
 
 def repair(prob, seeds, params, deadline):
+    """Main entry: greedy descent on each seed, then best-first search.
+
+    f = g_weight*g + h. Visited keyed by roster bytes; heap trimmed at heap_cap.
+    Returns first h==0 roster, else best feasible found, else None.
+    """
     max_expansions = params["max_expansions"]
     max_neighbors = params["max_neighbors"]
     max_visited = params["max_visited"]

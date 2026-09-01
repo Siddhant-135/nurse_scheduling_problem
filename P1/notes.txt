@@ -1,0 +1,10 @@
+runs in 30 s total,
+1030/1030
+pathological testcase: 616 (?)
+complaint: uses Hall's theorem/ Max-flow Min-cut -> replace (?)
+
+Ideas:
+Only switches ? Since we have m, a, e constant across shifts.
+
+To Remove before submission
+- timewise audit of each step. 

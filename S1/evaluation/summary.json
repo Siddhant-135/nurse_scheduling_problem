@@ -1,0 +1,677 @@
+{
+  "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S1",
+  "started_at": "2026-09-01T13:48:11.908890+00:00",
+  "duration_seconds": 460.76,
+  "total": 1030,
+  "correct": 900,
+  "pass_rate": 0.8738,
+  "suites": {
+    "suite_001": {
+      "correct": 888,
+      "total": 1000,
+      "pass_rate": 0.888
+    },
+    "suite_002": {
+      "correct": 11,
+      "total": 24,
+      "pass_rate": 0.4583
+    },
+    "suite_003": {
+      "correct": 1,
+      "total": 6,
+      "pass_rate": 0.1667
+    }
+  },
+  "failures": [
+    {
+      "suite": "suite_001",
+      "test": "test104.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test124.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test13.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test14.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test143.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test17.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test170.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test172.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test180.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test182.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test186.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test188.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test19.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test190.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test199.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test201.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test207.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test215.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test217.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test22.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test228.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test230.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test234.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test242.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test243.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test247.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test254.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test26.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test260.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test263.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test266.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test267.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test268.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test280.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test296.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test302.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test308.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test309.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test32.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test326.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test332.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test337.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test338.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test34.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test343.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test35.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test353.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test359.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test371.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test372.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test39.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test42.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test435.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test438.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test442.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test443.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test451.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test457.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test458.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test460.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test465.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test466.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test473.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test483.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test490.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test492.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test51.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test510.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test513.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test516.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test518.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test547.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test555.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test560.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test563.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test565.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test575.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test577.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test580.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test583.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test589.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test59.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test592.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test611.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test612.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test615.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test623.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test624.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test635.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test639.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test640.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test645.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test654.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test656.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test657.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test659.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test660.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test661.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test668.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test671.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test677.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test68.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test680.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test685.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test688.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test689.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test694.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test697.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test78.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test88.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test89.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_001",
+      "test": "test90.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_002",
+      "test": "test1.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_002",
+      "test": "test10.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_002",
+      "test": "test14.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_002",
+      "test": "test15.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_002",
+      "test": "test16.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_002",
+      "test": "test2.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_002",
+      "test": "test20.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_002",
+      "test": "test21.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_002",
+      "test": "test22.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_002",
+      "test": "test23.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_002",
+      "test": "test24.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_002",
+      "test": "test5.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_002",
+      "test": "test6.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_003",
+      "test": "test2.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_003",
+      "test": "test3.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_003",
+      "test": "test4.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_003",
+      "test": "test5.csv",
+      "error": null
+    },
+    {
+      "suite": "suite_003",
+      "test": "test6.csv",
+      "error": null
+    }
+  ]
+}
