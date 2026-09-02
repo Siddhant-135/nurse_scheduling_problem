@@ -10,7 +10,7 @@ tests: null
 
 profiling: true
 analysis: true
-save_solutions: false
+save_solutions: true
 
 summary_json: evaluation/summary.json
 profile_csv: evaluation/profile.csv
