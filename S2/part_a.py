@@ -165,34 +165,126 @@ def _lcv_key(lab, i, prev_labels, dom, states, n_s, target):
     return (incumb, flex, gen, -states[i].shifts_remaining, i)
 
 
-def iter_xb_assignments(prob, day, states, prev_labels, x_b, cap):
-    """Yield up to `cap` legal permutations of the exact H4 multiset for this x_B."""
+def _prepare_day(prob, day, states, prev_labels, x_b):
+    """Shared setup for Kuhn fast path and swap-CSP fallback."""
     N = prob.N
     m, a, e = prob.m, prob.a, prob.e
     day_type = prob.days[day]
     target = {"B": x_b, "M": m - x_b, "A": a - x_b, "E": e}
     workers = m + a + e - x_b
     if target["M"] < 0 or target["A"] < 0 or workers > N:
-        return
+        return None
     target["R"] = N - workers
 
     forced = [False] * N
     dom = [None] * N
-    n_forced = 0
     for i in range(N):
         st = states[i]
         fr = prob.is_leave[i][day] or st.days_to_rest == 0 or st.shifts_remaining == 0
         forced[i] = fr
-        if fr:
-            n_forced += 1
         dom[i] = set(nurse_domain(
             st.prev_shift, i < prob.N_s, day_type, st.shifts_remaining, fr,
         ))
-    if n_forced > target["R"]:
-        return  # more mandatory rests than R tokens
+    if sum(forced) > target["R"]:
+        return None
     free = [i for i in range(N) if not forced[i]]
+    return N, day_type, target, workers, forced, dom, free
 
-    # Exact token counts (H4 invariant). Keep legal yesterday labels; search repairs the rest.
+
+def _iter_kuhn(ctx, prob, day, states, prev_labels, cap):
+    """Fast path: yield up to `cap` distinct assignments via augmenting-path matching."""
+    N, day_type, target, workers, forced, dom, free = ctx
+    if workers == 0:
+        if PROFILING:
+            PROFILE["candidates_yielded"] += 1
+        yield ["R"] * N
+        return
+
+    slots = []
+    for lab in WORK:
+        slots.extend([lab] * target[lab])
+    nslots = len(slots)
+    ranked = sorted(free, key=lambda i: (-states[i].shifts_remaining, -states[i].days_to_rest, i))
+    next_s = day + 1 < prob.D and prob.days[day + 1] == "S"
+
+    def kuhn(pool):
+        pool_set = set(pool)
+        nurses_of = [[] for _ in range(nslots)]
+        for s, lab in enumerate(slots):
+            cand = [n for n in pool if lab in dom[n]]
+            if lab == "B":
+                cand.sort(key=lambda n: (0 if n < prob.N_s else 1, -states[n].shifts_remaining, n))
+            else:
+                cand.sort(key=lambda n, lab=lab: (
+                    1 if (next_s and n < prob.N_s and lab in ("M", "E")) else 0,
+                    0 if n >= prob.N_s else 1,
+                    0 if prev_labels[n] == lab else 1,
+                    -states[n].shifts_remaining, n,
+                ))
+            nurses_of[s] = cand
+        own = [-1] * N
+        if PROFILING:
+            PROFILE["nodes"] += 1
+
+        def dfs_slot(s, seen_n):
+            for n in nurses_of[s]:
+                if n not in pool_set or seen_n[n]:
+                    continue
+                seen_n[n] = True
+                if own[n] < 0 or dfs_slot(own[n], seen_n):
+                    own[n] = s
+                    return True
+            return False
+
+        for s in range(nslots):
+            if not dfs_slot(s, [False] * N):
+                if PROFILING:
+                    PROFILE["backtracks"] += 1
+                return None
+        asg = ["R"] * N
+        for n, sl in enumerate(own):
+            if sl >= 0:
+                asg[n] = slots[sl]
+        return asg
+
+    def match_variant(rot):
+        order = ranked[rot:] + ranked[:rot]
+        for k in (workers, len(order)):
+            asg = kuhn(order[:k])
+            if asg is not None:
+                return asg
+        return None
+
+    seen = set()
+    nfree = len(ranked)
+    yielded = 0
+    for v in range(min(cap, max(1, nfree))):
+        asg = match_variant(v)
+        if asg is None:
+            if v == 0:
+                return
+            continue
+        key = tuple(asg)
+        if key in seen:
+            continue
+        seen.add(key)
+        if PROFILING:
+            PROFILE["candidates_yielded"] += 1
+        yielded += 1
+        yield asg
+
+
+def _swap_csp_fallback(ctx, prob, day, states, prev_labels, skip):
+    """Complete swap-CSP: exact tokens, B-first/MRV, forward check, no branch cap."""
+    N, day_type, target, workers, forced, dom, free = ctx
+    if workers == 0:
+        key = tuple(["R"] * N)
+        if key not in skip:
+            if PROFILING:
+                PROFILE["candidates_yielded"] += 1
+            yield ["R"] * N
+        return
+
     assign = ["R"] * N
     need = dict(target)
     kept = {}
@@ -212,15 +304,12 @@ def iter_xb_assignments(prob, day, states, prev_labels, x_b, cap):
     for i in range(N):
         if forced[i]:
             continue
-        if i in kept:
-            assign[i] = kept[i]
-        else:
-            assign[i] = rest_tokens[p]
+        assign[i] = kept[i] if i in kept else rest_tokens[p]
+        if i not in kept:
             p += 1
 
     demand = {lab: target[lab] for lab in WORK}
-    # forced already consume R; remaining R sits on unfixed nurses and is never branched on.
-    fixed = forced[:]  # mandatory R are committed
+    fixed = forced[:]
     next_rank = {lab: 0 for lab in WORK}
     order = {}
     rank = {lab: [10 ** 9] * N for lab in WORK}
@@ -229,37 +318,33 @@ def iter_xb_assignments(prob, day, states, prev_labels, x_b, cap):
             order[lab] = []
             continue
         cands = [i for i in free if lab in dom[i]]
-        cands.sort(key=lambda i: _lcv_key(lab, i, prev_labels, dom, states, prob.N_s, target))
+        cands.sort(key=lambda i, lab=lab: _lcv_key(
+            lab, i, prev_labels, dom, states, prob.N_s, target,
+        ))
         order[lab] = cands
         for r, i in enumerate(cands):
             rank[lab][i] = r
 
-    yielded = [0]
-
     def feasible():
         tot = 0
-        we = 0
         for lab in WORK:
             d = demand[lab]
             if d <= 0:
                 continue
             tot += d
-            sup = 0
-            for i in range(N):
-                if not fixed[i] and lab in dom[i]:
-                    sup += 1
+            sup = sum(1 for i in range(N) if not fixed[i] and lab in dom[i])
             if sup < d:
                 return False
         if tot:
-            for i in range(N):
-                if not fixed[i] and any(demand[lab] > 0 and lab in dom[i] for lab in WORK):
-                    we += 1
+            we = sum(
+                1 for i in range(N)
+                if not fixed[i] and any(demand[lab] > 0 and lab in dom[i] for lab in WORK)
+            )
             if we < tot:
                 return False
         return True
 
     def choose_label():
-        # zero-slack first: support==demand means those nurses are reserved (GAC-lite).
         zslack = []
         for lab in WORK:
             d = demand[lab]
@@ -270,12 +355,14 @@ def iter_xb_assignments(prob, day, states, prev_labels, x_b, cap):
                 zslack.append(lab)
         if zslack:
             if "B" in zslack:
-                return "B"  # B first among forced labels
-            return min(zslack, key=lambda lab: sum(1 for i in range(N) if not fixed[i] and lab in dom[i]) - demand[lab])
+                return "B"
+            return min(zslack, key=lambda lab: (
+                sum(1 for i in range(N) if not fixed[i] and lab in dom[i]) - demand[lab],
+                lab,
+            ))
         if demand["B"] > 0:
-            return "B"  # B first: mandatory, 2-K, smallest specialist domain
+            return "B"
         live = [lab for lab in ("M", "A", "E") if demand[lab] > 0]
-        # MRV: smallest slack fails earliest
         return min(live, key=lambda lab: (
             sum(1 for i in range(N) if not fixed[i] and lab in dom[i]) - demand[lab],
             lab,
@@ -305,10 +392,11 @@ def iter_xb_assignments(prob, day, states, prev_labels, x_b, cap):
         if PROFILING:
             PROFILE["nodes"] += 1
         if not any(demand[lab] > 0 for lab in WORK):
-            if PROFILING:
-                PROFILE["candidates_yielded"] += 1
-            yielded[0] += 1
-            yield assign[:]
+            key = tuple(assign)
+            if key not in skip:
+                if PROFILING:
+                    PROFILE["candidates_yielded"] += 1
+                yield assign[:]
             return
         if not feasible():
             if PROFILING:
@@ -316,38 +404,44 @@ def iter_xb_assignments(prob, day, states, prev_labels, x_b, cap):
             return
         lab = choose_label()
         old_nr = next_rank[lab]
-        progressed = False
         for i in order[lab]:
             if fixed[i] or rank[lab][i] < next_rank[lab]:
                 continue
-            progressed = True
-            next_rank[lab] = rank[lab][i] + 1  # combinations, not permutations of identical tokens
+            next_rank[lab] = rank[lab][i] + 1
             rec = commit(i, lab)
             demand[lab] -= 1
             yield from dfs()
             demand[lab] += 1
             uncommit(rec)
             next_rank[lab] = old_nr
-            if yielded[0] >= cap:
-                return
-        if not progressed and PROFILING:
-            PROFILE["backtracks"] += 1
-        elif progressed and PROFILING:
+        if PROFILING:
             PROFILE["backtracks"] += 1
 
-    if workers == 0:
-        if PROFILING:
-            PROFILE["candidates_yielded"] += 1
-        yield ["R"] * N
-        return
     yield from dfs()
 
 
 def iter_day_candidates(prob, day, states, prev_labels, xb_values):
+    """Phase 1: Kuhn across all x_B. Phase 2: swap-CSP only if phase 1 exhausted."""
+    seen = set()
     for x_b in xb_values:
         if PROFILING:
             PROFILE["day_attempts"] += 1
-        yield from iter_xb_assignments(prob, day, states, prev_labels, x_b, MAX_DAY_CANDIDATES)
+        ctx = _prepare_day(prob, day, states, prev_labels, x_b)
+        if ctx is None:
+            continue
+        for asg in _iter_kuhn(ctx, prob, day, states, prev_labels, MAX_DAY_CANDIDATES):
+            key = tuple(asg)
+            if key in seen:
+                continue
+            seen.add(key)
+            yield asg
+    for x_b in xb_values:
+        ctx = _prepare_day(prob, day, states, prev_labels, x_b)
+        if ctx is None:
+            continue
+        for asg in _swap_csp_fallback(ctx, prob, day, states, prev_labels, seen):
+            seen.add(tuple(asg))
+            yield asg
 
 
 class Frame:
