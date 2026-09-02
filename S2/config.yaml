@@ -6,8 +6,8 @@ suites:
   suite_003: 1
 
 # null = use suites above; inline list only (parser does not support YAML block lists)
-# tests: [suite_official/test1, suite_official/test2, suite_official/test3, suite_official/test_01, suite_official/test_02]
-tests: ["suite_001/test108"]
+tests: [suite_official/test1, suite_official/test2, suite_official/test3, suite_official/test_01, suite_official/test_02]
+# tests: []
 
 profiling: true
 analysis: true

@@ -25,3 +25,5 @@ python3 COL333-A1-CHECKER/check_a.py S2
 
 Harness `profile.csv`: `total_us`, `search_us`; `maxflow_*` left at 0.
 `PROFILE=1` also appends `evaluation/csp_stats.csv` (nodes / prunes / backtracks).
+
+# failed cases - 615.csv - after like 10 seconds
