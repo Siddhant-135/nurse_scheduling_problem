@@ -31,6 +31,7 @@ LEGAL_WITH_B = {
 WORK = ("B", "M", "A", "E")
 SHIFT_COST = {"M": 1, "A": 1, "E": 1, "B": 2}
 MAX_DAY_CANDIDATES = 5  # systematic stand-in for P1's 5 matching variants
+KUHN_LABEL_BIAS = "none"  # "incumbency" or "anti-incumbency" for experiments
 
 
 def parse_input(input_csv):
@@ -204,22 +205,23 @@ def _iter_kuhn(ctx, prob, day, states, prev_labels, cap):
     for lab in WORK:
         slots.extend([lab] * target[lab])
     nslots = len(slots)
-    ranked = sorted(free, key=lambda i: (-states[i].shifts_remaining, -states[i].days_to_rest, i))
-    next_s = day + 1 < prob.D and prob.days[day + 1] == "S"
+    ranked = sorted(free, key=lambda i: (-states[i].shifts_remaining, states[i].days_to_rest, i))
 
     def kuhn(pool):
         pool_set = set(pool)
         nurses_of = [[] for _ in range(nslots)]
         for s, lab in enumerate(slots):
             cand = [n for n in pool if lab in dom[n]]
-            if lab == "B":
-                cand.sort(key=lambda n: (0 if n < prob.N_s else 1, -states[n].shifts_remaining, n))
-            else:
-                cand.sort(key=lambda n, lab=lab: (
-                    1 if (next_s and n < prob.N_s and lab in ("M", "E")) else 0,
+            if lab != "B":
+                if KUHN_LABEL_BIAS == "incumbency":
+                    label_bias = lambda n: 0 if prev_labels[n] == lab else 1
+                elif KUHN_LABEL_BIAS == "anti-incumbency":
+                    label_bias = lambda n: 0 if prev_labels[n] != lab else 1
+                else:
+                    label_bias = lambda n: 0
+                cand.sort(key=lambda n: (
                     0 if n >= prob.N_s else 1,
-                    0 if prev_labels[n] == lab else 1,
-                    -states[n].shifts_remaining, n,
+                    label_bias(n),
                 ))
             nurses_of[s] = cand
         own = [-1] * N

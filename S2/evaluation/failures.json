@@ -61,10 +61,20 @@
     {
       "run_at": "2026-09-02T19:00:42.230988+00:00",
       "failures": []
+    },
+    {
+      "run_at": "2026-09-02T19:12:36.740144+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test108.csv",
+          "error": "incorrect"
+        }
+      ]
     }
   ],
   "sum": {
-    "runs": 5,
-    "total_failures": 8
+    "runs": 6,
+    "total_failures": 9
   }
 }
