@@ -1,0 +1,63 @@
+{
+  "runs": [
+    {
+      "run_at": "2026-09-02T21:34:11.549837+00:00",
+      "failures": []
+    },
+    {
+      "run_at": "2026-09-02T21:55:10.464042+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test615.csv",
+          "part": "a",
+          "result": "FAIL"
+        },
+        {
+          "suite": "suite_004",
+          "test": "test1.csv",
+          "part": "a",
+          "result": "FAIL"
+        }
+      ]
+    },
+    {
+      "run_at": "2026-09-02T22:10:26.431134+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test615.csv",
+          "part": "a",
+          "result": "FAIL"
+        },
+        {
+          "suite": "suite_004",
+          "test": "test1.csv",
+          "part": "a",
+          "result": "FAIL"
+        }
+      ]
+    },
+    {
+      "run_at": "2026-09-02T22:14:05.842043+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test615.csv",
+          "part": "a",
+          "result": "FAIL"
+        },
+        {
+          "suite": "suite_004",
+          "test": "test1.csv",
+          "part": "a",
+          "result": "FAIL"
+        }
+      ]
+    }
+  ],
+  "sum": {
+    "runs": 4,
+    "total_failures": 6
+  }
+}
