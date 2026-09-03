@@ -1,0 +1,7 @@
+checker: ../COL333-A1-CHECKER
+suites:
+  suite_001: 1
+  suite_002: 1
+  suite_003: 1
+profiling: false
+analysis: true
