@@ -7,7 +7,7 @@ suites:
   suite_004: 1
 
 # null = use suites above; inline list only (parser does not support YAML block lists)
-tests: ["suite_001/test108"]
+tests: null
 
 profiling: true
 analysis: true

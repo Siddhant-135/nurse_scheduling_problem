@@ -1,0 +1,122 @@
+{
+  "runs": [
+    {
+      "run_at": "2026-09-02T23:13:49.517634+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test108.csv",
+          "part": "b",
+          "result": "FAIL"
+        }
+      ]
+    },
+    {
+      "run_at": "2026-09-03T00:46:12.079517+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test123.csv",
+          "part": "a",
+          "result": "FAIL"
+        },
+        {
+          "suite": "suite_001",
+          "test": "test289.csv",
+          "part": "a",
+          "result": "FAIL"
+        },
+        {
+          "suite": "suite_001",
+          "test": "test384.csv",
+          "part": "a",
+          "result": "FAIL"
+        },
+        {
+          "suite": "suite_001",
+          "test": "test492.csv",
+          "part": "a",
+          "result": "FAIL"
+        },
+        {
+          "suite": "suite_001",
+          "test": "test505.csv",
+          "part": "a",
+          "result": "FAIL"
+        },
+        {
+          "suite": "suite_001",
+          "test": "test615.csv",
+          "part": "a",
+          "result": "FAIL"
+        },
+        {
+          "suite": "suite_001",
+          "test": "test654.csv",
+          "part": "a",
+          "result": "FAIL"
+        },
+        {
+          "suite": "suite_001",
+          "test": "test668.csv",
+          "part": "a",
+          "result": "FAIL"
+        }
+      ]
+    },
+    {
+      "run_at": "2026-09-03T00:51:45.488466+00:00",
+      "failures": [
+        {
+          "suite": "suite_004",
+          "test": "test1.csv",
+          "part": "a",
+          "result": "FAIL"
+        }
+      ]
+    },
+    {
+      "run_at": "2026-09-03T00:52:22.127180+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test615.csv",
+          "part": "a",
+          "result": "FAIL"
+        }
+      ]
+    },
+    {
+      "run_at": "2026-09-03T00:53:43.743476+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test615.csv",
+          "part": "a",
+          "result": "FAIL"
+        },
+        {
+          "suite": "suite_004",
+          "test": "test1.csv",
+          "part": "a",
+          "result": "FAIL"
+        }
+      ]
+    },
+    {
+      "run_at": "2026-09-03T02:30:17.646895+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test615.csv",
+          "part": "b",
+          "result": "FAIL"
+        }
+      ]
+    }
+  ],
+  "sum": {
+    "runs": 6,
+    "total_failures": 14
+  }
+}

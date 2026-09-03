@@ -1,111 +1,73 @@
 {
   "runs": [
     {
-      "run_at": "2026-09-02T23:13:49.517634+00:00",
+      "run_at": "2026-09-03T02:07:39.657260+00:00",
       "failures": [
         {
           "suite": "suite_001",
-          "test": "test108.csv",
-          "part": "b",
-          "result": "FAIL"
-        }
-      ]
-    },
-    {
-      "run_at": "2026-09-03T00:46:12.079517+00:00",
-      "failures": [
-        {
-          "suite": "suite_001",
-          "test": "test123.csv",
-          "part": "a",
-          "result": "FAIL"
+          "test": "test143.csv",
+          "error": "incorrect"
         },
         {
           "suite": "suite_001",
-          "test": "test289.csv",
-          "part": "a",
-          "result": "FAIL"
+          "test": "test32.csv",
+          "error": "incorrect"
         },
         {
           "suite": "suite_001",
-          "test": "test384.csv",
-          "part": "a",
-          "result": "FAIL"
+          "test": "test435.csv",
+          "error": "incorrect"
         },
         {
           "suite": "suite_001",
-          "test": "test492.csv",
-          "part": "a",
-          "result": "FAIL"
+          "test": "test456.csv",
+          "error": "incorrect"
         },
         {
           "suite": "suite_001",
-          "test": "test505.csv",
-          "part": "a",
-          "result": "FAIL"
+          "test": "test490.csv",
+          "error": "incorrect"
         },
         {
           "suite": "suite_001",
-          "test": "test615.csv",
-          "part": "a",
-          "result": "FAIL"
+          "test": "test547.csv",
+          "error": "incorrect"
         },
         {
           "suite": "suite_001",
-          "test": "test654.csv",
-          "part": "a",
-          "result": "FAIL"
+          "test": "test555.csv",
+          "error": "incorrect"
+        },
+        {
+          "suite": "suite_001",
+          "test": "test583.csv",
+          "error": "incorrect"
+        },
+        {
+          "suite": "suite_001",
+          "test": "test639.csv",
+          "error": "incorrect"
+        },
+        {
+          "suite": "suite_001",
+          "test": "test656.csv",
+          "error": "incorrect"
         },
         {
           "suite": "suite_001",
           "test": "test668.csv",
-          "part": "a",
-          "result": "FAIL"
-        }
-      ]
-    },
-    {
-      "run_at": "2026-09-03T00:51:45.488466+00:00",
-      "failures": [
-        {
-          "suite": "suite_004",
-          "test": "test1.csv",
-          "part": "a",
-          "result": "FAIL"
-        }
-      ]
-    },
-    {
-      "run_at": "2026-09-03T00:52:22.127180+00:00",
-      "failures": [
-        {
-          "suite": "suite_001",
-          "test": "test615.csv",
-          "part": "a",
-          "result": "FAIL"
-        }
-      ]
-    },
-    {
-      "run_at": "2026-09-03T00:53:43.743476+00:00",
-      "failures": [
-        {
-          "suite": "suite_001",
-          "test": "test615.csv",
-          "part": "a",
-          "result": "FAIL"
+          "error": "incorrect"
         },
         {
-          "suite": "suite_004",
-          "test": "test1.csv",
-          "part": "a",
-          "result": "FAIL"
+          "suite": "suite_002",
+          "test": "test3.csv",
+          "error": "incorrect"
         }
       ]
     }
   ],
   "sum": {
-    "runs": 5,
-    "total_failures": 13
+    "runs": 1,
+    "total_failures": 12
   }
 }

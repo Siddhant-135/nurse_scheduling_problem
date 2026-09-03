@@ -1,0 +1,118 @@
+{
+  "runs": [
+    {
+      "run_at": "2026-09-02T23:13:49.517634+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "b"
+      ],
+      "total": 1,
+      "passed": 0,
+      "pass_rate_pct": 0.0,
+      "elapsed_s": 0.0,
+      "verdicts": {
+        "MATCHED": 0,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 0,
+        "PASS": 0,
+        "FAIL": 1
+      }
+    },
+    {
+      "run_at": "2026-09-03T00:46:12.079517+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 1000,
+      "passed": 992,
+      "pass_rate_pct": 99.2,
+      "elapsed_s": 110.1606,
+      "verdicts": {
+        "MATCHED": 110,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 582,
+        "PASS": 300,
+        "FAIL": 8
+      }
+    },
+    {
+      "run_at": "2026-09-03T00:51:45.488466+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 36,
+      "passed": 35,
+      "pass_rate_pct": 97.22,
+      "elapsed_s": 32.3072,
+      "verdicts": {
+        "MATCHED": 0,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 34,
+        "PASS": 1,
+        "FAIL": 1
+      }
+    },
+    {
+      "run_at": "2026-09-03T00:52:22.127180+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 1000,
+      "passed": 999,
+      "pass_rate_pct": 99.9,
+      "elapsed_s": 38.3008,
+      "verdicts": {
+        "MATCHED": 110,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 589,
+        "PASS": 300,
+        "FAIL": 1
+      }
+    },
+    {
+      "run_at": "2026-09-03T00:53:43.743476+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 1036,
+      "passed": 1034,
+      "pass_rate_pct": 99.81,
+      "elapsed_s": 69.7191,
+      "verdicts": {
+        "MATCHED": 110,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 623,
+        "PASS": 301,
+        "FAIL": 2
+      }
+    },
+    {
+      "run_at": "2026-09-03T02:30:17.646895+00:00",
+      "solution_dir": "/Users/preesha/Documents/My_Files/SEM5/COL333/Assignments/Assignment1/CuSP/P3",
+      "parts": [
+        "b"
+      ],
+      "total": 1000,
+      "passed": 999,
+      "pass_rate_pct": 99.9,
+      "elapsed_s": 6795.9628,
+      "verdicts": {
+        "MATCHED": 680,
+        "MORE_OPTIMAL": 3,
+        "SUBOPTIMAL": 16,
+        "PASS": 300,
+        "FAIL": 1
+      }
+    }
+  ],
+  "sum": {
+    "runs": 6,
+    "total": 4073,
+    "passed": 4059,
+    "pass_rate_pct": 99.66
+  }
+}
