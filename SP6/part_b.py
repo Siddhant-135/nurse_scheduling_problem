@@ -2,9 +2,12 @@
 
 Strategy:
   1. Feasibility phase: run part_a's proven CSP search to get any valid roster.
-  2. Local search: iterate over all same-day nurse pairs; accept every swap that
-     (a) strictly reduces the soft cost and (b) preserves all hard constraints.
-     Repeat until no improvement or deadline.
+  2. Local search, two tiers so improvements land early:
+       (a) Rank days by (day-cost − moving average) plus extra rest beyond
+           the leave chart. On each day, try greedy pairs only:
+           opposite-imbalance nurses, then imbalanced × well-balanced.
+       (b) If that stall and time remains, exhaust remaining same-day pairs.
+     Accept every swap that strictly reduces soft cost and keeps hard constraints.
   3. Iterated local search (ILS): while time remains, perturb the best roster
      with a small number of random feasible swaps, then re-run local search.
      Keep the best solution found.
@@ -37,6 +40,16 @@ roster_to_json   = part_a.roster_to_json
 
 # ── Soft-cost helpers ─────────────────────────────────────────────────────────
 
+# Per-shift (M, A, E) contribution — B counts toward both M and A.
+_SHIFT_INC = {
+    "M": (1, 0, 0),
+    "A": (0, 1, 0),
+    "E": (0, 0, 1),
+    "B": (1, 1, 0),
+    "R": (0, 0, 0),
+}
+
+
 def _nurse_cost(M, A, E):
     tot = M + A + E
     return 3 * (M * M + A * A + E * E) - tot * tot
@@ -56,9 +69,10 @@ def _init_sc_k(prob, roster):
             s = roster[i][d]
             if s != "R":
                 k_used[i] += SHIFT_COST[s]
-                if s in ("M", "B"): sc[i][0] += 1
-                if s in ("A", "B"): sc[i][1] += 1
-                if s == "E":         sc[i][2] += 1
+                inc = _SHIFT_INC[s]
+                sc[i][0] += inc[0]
+                sc[i][1] += inc[1]
+                sc[i][2] += inc[2]
     return sc, k_used
 
 
@@ -67,16 +81,11 @@ def _init_sc_k(prob, roster):
 def _valid_transition(prev, curr, nxt):
     """True iff (prev→curr→nxt) satisfies H2, H3, H6."""
     if curr in ("M", "B"):
-        if prev in ("M", "B"): return False   # H2
-        if prev == "E":         return False   # H3
-    if curr in ("M", "A"):
-        if prev == "B":         return False   # H6 backward
-    if curr == "B":
-        if nxt not in ("R", "E"): return False  # H6 forward
-    if curr in ("M", "B"):
-        if nxt in ("M", "B"):   return False   # H2 forward
-    if curr == "E":
-        if nxt in ("M", "B"):   return False   # H3 forward
+        if prev in ("M", "B") or prev == "E": return False  # H2, H3
+        if nxt in ("M", "B"):                 return False  # H2 forward
+    if curr in ("M", "A") and prev == "B":     return False  # H6 backward
+    if curr == "B" and nxt not in ("R", "E"):  return False  # H6 forward
+    if curr == "E" and nxt in ("M", "B"):      return False  # H3 forward
     return True
 
 
@@ -141,21 +150,9 @@ def _swap_delta(i, j, X, Y, sc):
     Mj, Aj, Ej = sc[j]
     before = _nurse_cost(Mi, Ai, Ei) + _nurse_cost(Mj, Aj, Ej)
 
-    Mi2, Ai2, Ei2 = Mi, Ai, Ei
-    if X in ("M", "B"): Mi2 -= 1
-    if X in ("A", "B"): Ai2 -= 1
-    if X == "E":         Ei2 -= 1
-    if Y in ("M", "B"): Mi2 += 1
-    if Y in ("A", "B"): Ai2 += 1
-    if Y == "E":         Ei2 += 1
-
-    Mj2, Aj2, Ej2 = Mj, Aj, Ej
-    if Y in ("M", "B"): Mj2 -= 1
-    if Y in ("A", "B"): Aj2 -= 1
-    if Y == "E":         Ej2 -= 1
-    if X in ("M", "B"): Mj2 += 1
-    if X in ("A", "B"): Aj2 += 1
-    if X == "E":         Ej2 += 1
+    dX, dY = _SHIFT_INC[X], _SHIFT_INC[Y]
+    Mi2, Ai2, Ei2 = (Mi - dX[0] + dY[0], Ai - dX[1] + dY[1], Ei - dX[2] + dY[2])
+    Mj2, Aj2, Ej2 = (Mj - dY[0] + dX[0], Aj - dY[1] + dX[1], Ej - dY[2] + dX[2])
 
     return _nurse_cost(Mi2, Ai2, Ei2) + _nurse_cost(Mj2, Aj2, Ej2) - before
 
@@ -165,55 +162,196 @@ def _apply_swap(i, j, d, X, Y, roster, sc, k_used):
     roster[i][d] = Y
     roster[j][d] = X
 
-    if X in ("M", "B"): sc[i][0] -= 1
-    if X in ("A", "B"): sc[i][1] -= 1
-    if X == "E":         sc[i][2] -= 1
-    if Y in ("M", "B"): sc[i][0] += 1
-    if Y in ("A", "B"): sc[i][1] += 1
-    if Y == "E":         sc[i][2] += 1
-    k_used[i] += SHIFT_COST.get(Y, 0) - SHIFT_COST.get(X, 0)
+    dX, dY = _SHIFT_INC[X], _SHIFT_INC[Y]
+    for k in range(3):
+        sc[i][k] += dY[k] - dX[k]
+        sc[j][k] += dX[k] - dY[k]
+    dK = SHIFT_COST.get(Y, 0) - SHIFT_COST.get(X, 0)
+    k_used[i] += dK
+    k_used[j] -= dK
 
-    if Y in ("M", "B"): sc[j][0] -= 1
-    if Y in ("A", "B"): sc[j][1] -= 1
-    if Y == "E":         sc[j][2] -= 1
-    if X in ("M", "B"): sc[j][0] += 1
-    if X in ("A", "B"): sc[j][1] += 1
-    if X == "E":         sc[j][2] += 1
-    k_used[j] += SHIFT_COST.get(X, 0) - SHIFT_COST.get(Y, 0)
+
+# ── Day ranking and greedy pair selection ─────────────────────────────────────
+
+# A nurse with counts (k+1, k, k) has cost 2 — treat as well-balanced so they
+# can absorb a shift from someone more skewed.
+_BALANCED_COST = 2
+
+
+def _imbalance(sc_i):
+    M, A, E = sc_i
+    mu = (M + A + E) / 3.0
+    return (M - mu, A - mu, E - mu)
+
+
+def _surplus_deficit(sc_i):
+    """Shift-type indices (0=M, 1=A, 2=E) tied for max / min count."""
+    counts = sc_i
+    mx, mn = max(counts), min(counts)
+    if mx == mn:
+        return (), ()
+    return (
+        tuple(k for k in range(3) if counts[k] == mx),
+        tuple(k for k in range(3) if counts[k] == mn),
+    )
+
+
+def _day_contrib(roster, sc, N, d):
+    """How much day d reinforces existing M/A/E surplus (inner product)."""
+    total = 0.0
+    for i in range(N):
+        inc = _SHIFT_INC[roster[i][d]]
+        if inc == (0, 0, 0):
+            continue
+        imb = _imbalance(sc[i])
+        total += imb[0] * inc[0] + imb[1] * inc[1] + imb[2] * inc[2]
+    return total
+
+
+def _extra_rest(prob, roster, d):
+    """Rests on day d that are not forced by the leave chart."""
+    n = 0
+    for i in range(prob.N):
+        if roster[i][d] == "R" and not prob.is_leave[i][d]:
+            n += 1
+    return n
+
+
+def _rank_days(prob, roster, sc):
+    """Return (ordered_days, scores).
+
+    Day contribution is how much that day's shifts reinforce each nurse's
+    current M/A/E surplus. The threshold is the mean contribution; score is
+    (contrib − mean) + discretionary rests (R not required by the leave chart).
+    Days with score > 0 are above-threshold.
+    """
+    N, D = prob.N, prob.D
+    contrib = [_day_contrib(roster, sc, N, d) for d in range(D)]
+    extra = [_extra_rest(prob, roster, d) for d in range(D)]
+    mean = sum(contrib) / D if D else 0.0
+    scores = [contrib[d] - mean + extra[d] for d in range(D)]
+    ordered = sorted(range(D), key=lambda d: scores[d], reverse=True)
+    return ordered, scores
+
+
+def _greedy_pairs(sc, N):
+    """Candidate (i, j) pairs, i < j.
+
+    1. Opposite imbalance: surplus of one is the deficit of the other.
+    2. One imbalanced nurse and one well-balanced nurse (cost <= 2).
+    """
+    costs = [_nurse_cost(sc[i][0], sc[i][1], sc[i][2]) for i in range(N)]
+    balanced = []
+    imbalanced = []
+    sur_def = [None] * N
+    for i in range(N):
+        if costs[i] <= _BALANCED_COST:
+            balanced.append(i)
+        else:
+            imbalanced.append(i)
+            sur_def[i] = _surplus_deficit(sc[i])
+
+    imbalanced.sort(key=lambda i: costs[i], reverse=True)
+    pairs = []
+    seen = set()
+
+    def add(i, j):
+        key = (i, j) if i < j else (j, i)
+        if key not in seen:
+            seen.add(key)
+            pairs.append(key)
+
+    for a_idx, i in enumerate(imbalanced):
+        sur_i, def_i = sur_def[i]
+        if not sur_i:
+            continue
+        for j in imbalanced[a_idx + 1:]:
+            sur_j, def_j = sur_def[j]
+            if not sur_j:
+                continue
+            if any(s in def_j for s in sur_i) and any(s in def_i for s in sur_j):
+                add(i, j)
+
+    for i in imbalanced:
+        for j in balanced:
+            add(i, j)
+
+    return pairs
+
+
+def _try_pairs(prob, roster, sc, k_used, d, pairs, deadline):
+    """Apply every improving feasible swap in `pairs` on day d. Return True if any."""
+    improved = False
+    for i, j in pairs:
+        if time.time() > deadline:
+            break
+        X = roster[i][d]
+        Y = roster[j][d]
+        if X == Y:
+            continue
+        if _swap_delta(i, j, X, Y, sc) >= 0:
+            continue
+        if not _swap_feasible(prob, roster, i, j, d, X, Y, k_used):
+            continue
+        _apply_swap(i, j, d, X, Y, roster, sc, k_used)
+        improved = True
+    return improved
 
 
 # ── Local search ──────────────────────────────────────────────────────────────
 
 def local_search(prob, roster, deadline):
-    """First-improving local search via same-day pairwise nurse swaps.
+    """First-improving local search via ranked days and greedy nurse pairs.
 
-    Returns (roster, sc) with the improved assignment.
+    Greedy sweep first (better scores early). If that local-opts out and time
+    remains, exhaust all same-day pairs so nothing is left on the table.
+    Returns (roster, sc).
     """
     N, D = prob.N, prob.D
     sc, k_used = _init_sc_k(prob, roster)
-    days = list(range(D))
 
     improved = True
     while improved and time.time() < deadline:
         improved = False
-        random.shuffle(days)
+        days, scores = _rank_days(prob, roster, sc)
+        hot = [d for d in days if scores[d] > 0]
+        if not hot:
+            hot = days
+        hot_set = set(hot)
+        pairs = _greedy_pairs(sc, N)
+        for d in hot:
+            if time.time() > deadline:
+                break
+            if _try_pairs(prob, roster, sc, k_used, d, pairs, deadline):
+                improved = True
+                # Counts moved: refresh pair ranking for later days this sweep.
+                pairs = _greedy_pairs(sc, N)
+
+        if improved:
+            continue
+
+        # Stall: remaining days, then every leftover pair, while time remains.
+        if time.time() >= deadline:
+            break
+        cold = [d for d in days if d not in hot_set]
+        for d in cold:
+            if time.time() > deadline:
+                break
+            if _try_pairs(prob, roster, sc, k_used, d, pairs, deadline):
+                improved = True
+        if improved:
+            continue
+
+        greedy_set = set(pairs)
+        full = [(i, j) for i in range(N - 1) for j in range(i + 1, N)
+                if (i, j) not in greedy_set]
+        if not full:
+            break
         for d in days:
             if time.time() > deadline:
                 break
-            for i in range(N - 1):
-                for j in range(i + 1, N):
-                    X = roster[i][d]
-                    Y = roster[j][d]
-                    if X == Y:
-                        continue
-                    # Cost check first (cheap); skip if not improving
-                    if _swap_delta(i, j, X, Y, sc) >= 0:
-                        continue
-                    # Feasibility check
-                    if not _swap_feasible(prob, roster, i, j, d, X, Y, k_used):
-                        continue
-                    _apply_swap(i, j, d, X, Y, roster, sc, k_used)
-                    improved = True
+            if _try_pairs(prob, roster, sc, k_used, d, full, deadline):
+                improved = True
 
     return roster, sc
 
