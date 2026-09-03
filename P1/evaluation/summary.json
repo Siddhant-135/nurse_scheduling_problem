@@ -87,12 +87,56 @@
       "suites_total": 1,
       "suites_complete_pct": 100.0,
       "failures": []
+    },
+    {
+      "run_at": "2026-09-02T23:15:01.124059+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/P1",
+      "duration_seconds": 0.89,
+      "total": 24,
+      "correct": 24,
+      "pass_rate": 1.0,
+      "pass_rate_pct": 100.0,
+      "suites": {
+        "suite_002": {
+          "correct": 24,
+          "total": 24,
+          "pass_rate": 1.0,
+          "pass_rate_pct": 100.0,
+          "complete": true
+        }
+      },
+      "suites_complete": 1,
+      "suites_total": 1,
+      "suites_complete_pct": 100.0,
+      "failures": []
+    },
+    {
+      "run_at": "2026-09-02T23:28:36.713166+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/P1",
+      "duration_seconds": 0.84,
+      "total": 24,
+      "correct": 24,
+      "pass_rate": 1.0,
+      "pass_rate_pct": 100.0,
+      "suites": {
+        "suite_002": {
+          "correct": 24,
+          "total": 24,
+          "pass_rate": 1.0,
+          "pass_rate_pct": 100.0,
+          "complete": true
+        }
+      },
+      "suites_complete": 1,
+      "suites_total": 1,
+      "suites_complete_pct": 100.0,
+      "failures": []
     }
   ],
   "sum": {
-    "runs": 4,
-    "total_tests": 96,
-    "correct": 96,
+    "runs": 6,
+    "total_tests": 144,
+    "correct": 144,
     "pass_rate": 1.0,
     "pass_rate_pct": 100.0
   }

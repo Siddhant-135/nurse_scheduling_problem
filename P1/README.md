@@ -7,7 +7,7 @@ Max-flow + backtracking day solver (`part_a.py`).
 From the repo root:
 
 ```bash
-python3 COL333-A1-CHECKER/check_a.py P1
+python3 a1_checker/check_a.py P1
 ```
 
 Configure runs in `config.yaml` (suites, profiling, output paths). Results go to `P1/evaluation/`:
@@ -19,19 +19,19 @@ Configure runs in `config.yaml` (suites, profiling, output paths). Results go to
 | `failures.json` | Failure history (when `analysis: true`) |
 | `solutions/` | Roster JSONs (when `save_solutions: true`) |
 
-No `config.yaml` → all 1030 tests, profiling off.
+No `config.yaml` → all suites 001–004 (1036 tests), profiling off.
 
 ## Single test (manual)
 
 ```bash
-python3 P1/part_a.py COL333-A1-CHECKER/test-cases/suite_002/test1.csv /tmp/out.json
+python3 P1/part_a.py a1_checker/test-cases/suite_002/test1.csv /tmp/out.json
 ```
 
 With profiling:
 
 ```bash
 PROFILE=1 TIMING_PATH=/tmp/timing.json \
-  python3 P1/part_a.py COL333-A1-CHECKER/test-cases/suite_002/test1.csv /tmp/out.json
+  python3 P1/part_a.py a1_checker/test-cases/suite_002/test1.csv /tmp/out.json
 ```
 
 ## Profile columns

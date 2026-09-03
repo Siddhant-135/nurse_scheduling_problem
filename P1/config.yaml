@@ -1,9 +1,10 @@
-checker: ../COL333-A1-CHECKER
+checker: ../a1_checker
 
 suites:
   suite_001: 0
   suite_002: 1
   suite_003: 0
+  suite_004: 0
 
 # null = use suites above; or e.g. [suite_002/test1]
 tests: null

@@ -5,7 +5,7 @@ systematic swap search over an exact daily `{B,M,A,E,R}` multiset (H4 is
 invariant). Course-aligned: L04 backtracking / MRV / LCV / forward checking.
 
 ```bash
-python3 COL333-A1-CHECKER/check_a.py S2
+python3 a1_checker/check_a.py S2
 ```
 
 `save_solutions` is off. Strip `csp_stats.csv` writes before any submission zip.
