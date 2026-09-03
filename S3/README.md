@@ -4,11 +4,9 @@ S3 keeps P1's outer day DFS, undo, and failure memo. For each fixed `x_B`, its
 inner solver turns the exact `{B,M,A,E}` demand into a nurse/slot bipartite
 graph.
 
-The daily generator starts with an **AugPath warmup**: five deterministic
-rotations of the ranked nurse pool, each trying the smallest possible pool
-before the full pool. If those candidates fail downstream, AugPath_matching
-finds and yields one full matching for each constrained region. The region is
-then split into disjoint forced/forbidden children and the generator resumes.
+For each feasible `x_B`, the daily generator first tries two deterministic
+rotations of the ranked nurse pool. If those candidates fail downstream,
+AugPath_matching enumerates the complete forced/forbidden region tree.
 
 Forced-prefix/forbidden-edge children are disjoint and cover every remaining
 nurse-to-label assignment without permuting identical shift slots. Warmup
@@ -28,6 +26,8 @@ the submission zip.
   general nurses while preserving that order within each nurse type.
 - Labels and region splits use the fixed `B, M, A, E` order.
 - Residual AugPath_matching gives an exact Hall-feasibility check for every region.
+- Every candidate must preserve enough aggregate and interval capacity for one
+  surgical `B` on every remaining `S` day.
 - The outer day-state failure memo remains the only memoization layer.
 
 ## Profile

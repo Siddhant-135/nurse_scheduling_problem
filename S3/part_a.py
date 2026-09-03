@@ -55,7 +55,7 @@ LEGAL_WITH_B = {
 WORK       = ("B", "M", "A", "E")          # assignable shifts (not rest)
 WORK_INDEX = {lab: idx for idx, lab in enumerate(WORK)}
 SHIFT_COST = {"M": 1, "A": 1, "E": 1, "B": 2}   # K-units consumed per shift
-AUGPATH_WARMUP_VARIANTS = 5
+AUGPATH_WARMUP_VARIANTS = 2
 
 # ── 3. profiling (opt-in via PROFILE=1 environment variable) ──────────────────
 
@@ -416,6 +416,83 @@ def _iter_day_matchings(ctx, deadline, skip):
     yield from visit((), frozenset(), target, ranked)
 
 
+def _aggregate_b_capacity_feasible(prob, next_day, states):
+    """Check that surgical K can pay for one B on every remaining S day."""
+    remaining_s = prob.days.count("S", next_day)
+    capacity = sum(
+        states[i].shifts_remaining // 2 for i in range(prob.N_s)
+    )
+    return capacity >= remaining_s
+
+
+def _interval_b_capacity_feasible(prob, next_day, states):
+    """
+    Check every future interval against an optimistic surgical B capacity.
+
+    Every non-B day is treated as rest, so capacity is overestimated. A failed
+    check is therefore a sound proof that the state cannot be completed.
+    """
+    if next_day >= prob.D:
+        return True
+
+    D = prob.D
+    s_prefix = [0] * (D + 1)
+    for d in range(next_day, D):
+        s_prefix[d + 1] = s_prefix[d] + (prob.days[d] == "S")
+    if s_prefix[D] == 0:
+        return True
+
+    capacity = [[0] * D for _ in range(D)]
+    for i in range(prob.N_s):
+        st = states[i]
+        k_cap = st.shifts_remaining // 2
+        if k_cap == 0:
+            continue
+
+        allowed = [False] * D
+        for d in range(next_day, D):
+            if prob.days[d] != "S" or prob.is_leave[i][d]:
+                continue
+            if d == next_day and (
+                st.days_to_rest == 0
+                or "B" not in nurse_domain(
+                    st.prev_shift, True, "S", st.shifts_remaining, False,
+                )
+            ):
+                continue
+            allowed[d] = True
+
+        for left in range(next_day, D):
+            prev_two = 0
+            prev_one = 0
+            for right in range(left, D):
+                best = prev_one
+                if allowed[right]:
+                    best = max(best, prev_two + 1)
+                capacity[left][right] += min(k_cap, best)
+                prev_two, prev_one = prev_one, best
+
+    for left in range(next_day, D):
+        for right in range(left, D):
+            demand = s_prefix[right + 1] - s_prefix[left]
+            if capacity[left][right] < demand:
+                return False
+    return True
+
+
+def _b_capacity_feasible(prob, day, states, assignment):
+    """Temporarily apply one day and run both sound future B checks."""
+    snapshots = apply_day(prob, day, states, assignment)
+    next_day = day + 1
+    try:
+        return (
+            _aggregate_b_capacity_feasible(prob, next_day, states)
+            and _interval_b_capacity_feasible(prob, next_day, states)
+        )
+    finally:
+        undo_day(states, snapshots)
+
+
 def iter_day_candidates(prob, day, states, xb_values, deadline):
     """Try the AugPath warmup, then enumerate all remaining daily assignments."""
     seen = set()
@@ -428,7 +505,8 @@ def iter_day_candidates(prob, day, states, xb_values, deadline):
             continue
         for assignment in _iter_AugPath_warmup(ctx, prob, deadline):
             seen.add(tuple(assignment))
-            yield assignment
+            if _b_capacity_feasible(prob, day, states, assignment):
+                yield assignment
 
     for x_b in xb_values:
         if PROFILING:
@@ -438,7 +516,8 @@ def iter_day_candidates(prob, day, states, xb_values, deadline):
             continue
         for assignment in _iter_day_matchings(ctx, deadline, seen):
             seen.add(tuple(assignment))
-            yield assignment
+            if _b_capacity_feasible(prob, day, states, assignment):
+                yield assignment
 
 
 class Frame:

@@ -161,12 +161,228 @@
         "PASS": 301,
         "FAIL": 2
       }
+    },
+    {
+      "run_at": "2026-09-03T08:16:15.800519+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 2,
+      "passed": 0,
+      "pass_rate_pct": 0.0,
+      "elapsed_s": 39.7519,
+      "verdicts": {
+        "MATCHED": 0,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 0,
+        "PASS": 0,
+        "FAIL": 2
+      }
+    },
+    {
+      "run_at": "2026-09-03T08:16:55.706361+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 2,
+      "passed": 0,
+      "pass_rate_pct": 0.0,
+      "elapsed_s": 39.7431,
+      "verdicts": {
+        "MATCHED": 0,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 0,
+        "PASS": 0,
+        "FAIL": 2
+      }
+    },
+    {
+      "run_at": "2026-09-03T08:17:35.579089+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 2,
+      "passed": 0,
+      "pass_rate_pct": 0.0,
+      "elapsed_s": 39.782,
+      "verdicts": {
+        "MATCHED": 0,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 0,
+        "PASS": 0,
+        "FAIL": 2
+      }
+    },
+    {
+      "run_at": "2026-09-03T08:19:32.758123+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 2,
+      "passed": 1,
+      "pass_rate_pct": 50.0,
+      "elapsed_s": 9.8651,
+      "verdicts": {
+        "MATCHED": 0,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 1,
+        "PASS": 0,
+        "FAIL": 1
+      }
+    },
+    {
+      "run_at": "2026-09-03T08:19:42.749668+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 2,
+      "passed": 2,
+      "pass_rate_pct": 100.0,
+      "elapsed_s": 0.0845,
+      "verdicts": {
+        "MATCHED": 0,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 2,
+        "PASS": 0,
+        "FAIL": 0
+      }
+    },
+    {
+      "run_at": "2026-09-03T08:19:42.979163+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 2,
+      "passed": 2,
+      "pass_rate_pct": 100.0,
+      "elapsed_s": 0.0779,
+      "verdicts": {
+        "MATCHED": 0,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 2,
+        "PASS": 0,
+        "FAIL": 0
+      }
+    },
+    {
+      "run_at": "2026-09-03T08:19:51.024770+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 1036,
+      "passed": 1028,
+      "pass_rate_pct": 99.23,
+      "elapsed_s": 154.4687,
+      "verdicts": {
+        "MATCHED": 111,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 616,
+        "PASS": 301,
+        "FAIL": 8
+      }
+    },
+    {
+      "run_at": "2026-09-03T08:22:42.595197+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 1036,
+      "passed": 1029,
+      "pass_rate_pct": 99.32,
+      "elapsed_s": 145.8632,
+      "verdicts": {
+        "MATCHED": 111,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 617,
+        "PASS": 301,
+        "FAIL": 7
+      }
+    },
+    {
+      "run_at": "2026-09-03T08:25:22.218754+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 1036,
+      "passed": 1029,
+      "pass_rate_pct": 99.32,
+      "elapsed_s": 142.6526,
+      "verdicts": {
+        "MATCHED": 111,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 617,
+        "PASS": 301,
+        "FAIL": 7
+      }
+    },
+    {
+      "run_at": "2026-09-03T08:28:59.963775+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 2,
+      "passed": 2,
+      "pass_rate_pct": 100.0,
+      "elapsed_s": 0.0803,
+      "verdicts": {
+        "MATCHED": 0,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 2,
+        "PASS": 0,
+        "FAIL": 0
+      }
+    },
+    {
+      "run_at": "2026-09-03T08:32:46.288567+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 4,
+      "passed": 4,
+      "pass_rate_pct": 100.0,
+      "elapsed_s": 0.172,
+      "verdicts": {
+        "MATCHED": 0,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 4,
+        "PASS": 0,
+        "FAIL": 0
+      }
+    },
+    {
+      "run_at": "2026-09-03T08:32:58.891812+00:00",
+      "solution_dir": "/Users/siddhantagrawal/Desktop/on-the-CuSP-of-orderliness/S3",
+      "parts": [
+        "a"
+      ],
+      "total": 1036,
+      "passed": 1036,
+      "pass_rate_pct": 100.0,
+      "elapsed_s": 30.4505,
+      "verdicts": {
+        "MATCHED": 110,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 625,
+        "PASS": 301,
+        "FAIL": 0
+      }
     }
   ],
   "sum": {
-    "runs": 9,
-    "total": 5162,
-    "passed": 4110,
-    "pass_rate_pct": 79.62
+    "runs": 21,
+    "total": 9324,
+    "passed": 8243,
+    "pass_rate_pct": 88.41
   }
 }
