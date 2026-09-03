@@ -1,0 +1,38 @@
+{
+  "runs": [
+    {
+      "run_at": "2026-09-03T07:09:50.590987+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test615.csv",
+          "error": "incorrect"
+        },
+        {
+          "suite": "suite_004",
+          "test": "test1.csv",
+          "error": "incorrect"
+        }
+      ]
+    },
+    {
+      "run_at": "2026-09-03T07:21:50.451082+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test615.csv",
+          "error": "incorrect"
+        },
+        {
+          "suite": "suite_004",
+          "test": "test1.csv",
+          "error": "incorrect"
+        }
+      ]
+    }
+  ],
+  "sum": {
+    "runs": 2,
+    "total_failures": 4
+  }
+}

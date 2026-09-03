@@ -1,4 +1,4 @@
-suite,test,kuhn_variants,incumbency_cost,anti_incumbency_cost,anti_minus_incumbency,best_policy,status
+suite,test,AugPath_matching_variants,incumbency_cost,anti_incumbency_cost,anti_minus_incumbency,best_policy,status
 suite_001,test1.csv,1,0,0,0,tie,verified
 suite_001,test2.csv,1,32,32,0,tie,verified
 suite_001,test3.csv,1,62,50,-12,anti-incumbency,verified

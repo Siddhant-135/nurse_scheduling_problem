@@ -3,14 +3,9 @@ Nurse Rostering — Part A: Constraint Satisfaction Solver
 
 Search strategy (top-level):
   Day-by-day DFS with undo-deltas and a transposition table.
-  For each day we enumerate candidate assignments in two phases:
-    Phase 1 — up to MAX_FAST_VARIANTS Kuhn-bipartite-matching variants
-              (fast, load-balanced, diverse via pool rotation).
-    Phase 2 — complete Kuhn-region enumeration (witness-splitting) to ensure
-              eventual completeness if the fast path exhausts.
-  Every candidate is screened by a forward feasibility check before being
-  yielded to the DFS, pruning branches that would exhaust K-budgets before
-  all future days can be covered.
+  The day generator first tries five cheap AugPath warmup variants for every
+  feasible B-count. If those candidates fail downstream, complete
+  forced/forbidden-region enumeration resumes lazily and skips warmup results.
 
 Code layout (top-to-bottom):
   1.  Imports
@@ -18,15 +13,14 @@ Code layout (top-to-bottom):
   3.  Profiling (opt-in via env PROFILE=1)
   4.  Problem representation and state
   5.  Nurse domain computation
-  6.  Feasibility checks (precheck + forward arc-consistency)
+  6.  Structural feasibility precheck
   7.  Day-state management (apply / undo / signature)
-  8.  Nurse ordering and bipartite-matching helpers
+  8.  Nurse ordering and AugPath_matching helpers
   9.  Per-day context preparation
-  10. Kuhn bipartite matching — fast path
-  11. Complete assignment enumeration — fallback path
-  12. Day-level candidate iteration (phases 1 & 2 with forward check)
-  13. Backtracking search
-  14. I/O and entry point
+  10. Complete assignment enumeration
+  11. Day-level candidate iteration
+  12. Backtracking search
+  13. I/O and entry point
 """
 
 # ── 1. imports ────────────────────────────────────────────────────────────────
@@ -61,12 +55,7 @@ LEGAL_WITH_B = {
 WORK       = ("B", "M", "A", "E")          # assignable shifts (not rest)
 WORK_INDEX = {lab: idx for idx, lab in enumerate(WORK)}
 SHIFT_COST = {"M": 1, "A": 1, "E": 1, "B": 2}   # K-units consumed per shift
-
-# Search tuning knobs
-MAX_FAST_VARIANTS = 5    # Kuhn pool-rotation variants in phase-1
-MAX_REGION_CACHE  = 4096 # LRU cap for fallback witness cache
-MAX_DEAD_REGIONS  = 256  # max entries in dead-region set
-MAX_NOGOOD_PROBES = 64   # max infeasibility probes per fallback call
+AUGPATH_WARMUP_VARIANTS = 5
 
 # ── 3. profiling (opt-in via PROFILE=1 environment variable) ──────────────────
 
@@ -74,30 +63,11 @@ PROFILE = {
     "search_us": 0,
     "day_search_us": 0,
     "day_attempts": 0,
-    "kuhn_calls": 0,
+    "AugPath_matching_calls": 0,
     "region_expansions": 0,
     "candidates_yielded": 0,
 }
 PROFILING = os.environ.get("PROFILE") == "1"
-
-# H2/H3/H6 are permanent; tuples make the automaton explicit without rebuilding nodes.
-LEGAL_NO_B = {
-    "R": ("M", "A", "E", "R"),
-    "A": ("M", "A", "E", "R"),
-    "M": ("A", "E", "R"),
-    "E": ("A", "E", "R"),
-    "B": ("E", "R"),
-}
-LEGAL_WITH_B = {
-    "R": ("M", "A", "E", "B", "R"),
-    "A": ("M", "A", "E", "B", "R"),
-    "M": ("A", "E", "R"),
-    "E": ("A", "E", "R"),
-    "B": ("E", "R"),
-}
-WORK = ("B", "M", "A", "E")
-WORK_INDEX = {lab: idx for idx, lab in enumerate(WORK)}
-SHIFT_COST = {"M": 1, "A": 1, "E": 1, "B": 2}
 
 
 class DeadlineExceeded(Exception):
@@ -194,7 +164,7 @@ def nurse_domain(prev_shift, is_surgical, day_type, shifts_remaining, forced_r):
     return acts
 
 
-# ── 6. feasibility checks ─────────────────────────────────────────────────────
+# ── 6. structural feasibility precheck ────────────────────────────────────────
 
 def feasibility_precheck(prob):
     """Structural check: every S day has at least one non-leave surgical nurse."""
@@ -203,79 +173,6 @@ def feasibility_precheck(prob):
             continue
         if not any(not prob.is_leave[i][d] for i in range(prob.N_s)):
             return False
-    return True
-
-
-def _coverage_feasible(prob, day, states, assignment):
-    """
-    Forward arc-consistency after applying `assignment` on `day`.
-
-    Three necessary-condition checks (all sound — no false positives):
-
-    (a) Per-day K budget: every future day must have ≥ workers_min[d] nurses
-        with shifts_remaining > 0 among non-leave nurses.
-
-    (b) Surgical aggregate: surgical nurses' collective K must admit ≥1 B per
-        remaining S day (each B costs 2).
-
-    (c) Immediate next-S-day B eligibility: if day+1 is itself an S day,
-        verify that ≥1 surgical nurse can still do B there given their updated
-        prev_shift (H2/H3/H6), days_to_rest, and K budget.  This catches the
-        common pattern where assigning B (or E/M) to the only available surgical
-        nurse on day d blocks them from doing B on the very next S day, making
-        that day infeasible.  Recovery via a G-day gap is optimistically assumed
-        for days further away, so check (c) only fires for the immediately
-        adjacent S day.
-    """
-    # Compute updated shifts_remaining after today's assignment
-    new_sr = [
-        states[i].shifts_remaining - SHIFT_COST.get(assignment[i], 0)
-        for i in range(prob.N)
-    ]
-
-    # (a) Daily coverage check
-    for d in range(day + 1, prob.D):
-        needed = prob.workers_min[d]
-        avail  = 0
-        for i in prob.avail_nurses[d]:
-            if new_sr[i] > 0:
-                avail += 1
-                if avail >= needed:
-                    break   # this day is fine
-        else:
-            # inner loop finished without break → avail < needed
-            if avail < needed:
-                return False
-
-    # (b) Surgical K budget for remaining S days (each needs ≥1 B = 2 K)
-    remaining_s = prob.s_days_from[day + 1]
-    if remaining_s > 0 and prob.N_s > 0:
-        max_b = sum(new_sr[i] // 2 for i in range(prob.N_s))
-        if max_b < remaining_s:
-            return False
-
-    # (c) H2/H6/H3 lookahead: when day+1 is an S day, check that ≥1 surgical
-    #     nurse remains eligible for B there given the automaton transition from
-    #     today's shift and the updated K / days_to_rest.
-    if day + 1 < prob.D and prob.days[day + 1] == "S":
-        b_ok = False
-        for i in range(prob.N_s):
-            if prob.is_leave[i][day + 1]:
-                continue
-            # days_to_rest after today
-            if assignment[i] == "R":
-                new_dtr_i = prob.rest_budget(i, day)
-            else:
-                new_dtr_i = states[i].days_to_rest - 1
-            if new_dtr_i == 0 or new_sr[i] < 2:
-                continue
-            # nurse_domain checks H2/H3/H6 via the automaton table
-            if "B" in nurse_domain(assignment[i], True, "S", new_sr[i], False):
-                b_ok = True
-                break
-        if not b_ok:
-            return False
-
     return True
 
 
@@ -314,11 +211,11 @@ def state_signature(prob, day, states):
     ))
 
 
-# ── 8. nurse ordering and bipartite-matching helpers ─────────────────────────
+# ── 8. nurse ordering and AugPath_matching helpers ───────────────────────────
 
 def _rank_nurses(nurses, states):
     """
-    Base pool ordering for the Kuhn solver.
+    Base pool ordering for AugPath_matching.
     Priority (ascending key = higher priority):
       1. More remaining K budget first (load-balance).
       2. Fewer days until forced rest (use soon-constrained nurses early).
@@ -334,8 +231,8 @@ def _prepare_day(prob, day, states, x_b):
     """Build the static graph for one day and one fixed B count."""
     N = prob.N
     day_type = prob.days[day]
-    target = (x_b, m - x_b, a - x_b, e)
-    workers = m + a + e - x_b
+    target = (x_b, prob.m - x_b, prob.a - x_b, prob.e)
+    workers = prob.m + prob.a + prob.e - x_b
     if target[1] < 0 or target[2] < 0 or workers > N:
         return None
 
@@ -370,11 +267,11 @@ def _prepare_day(prob, day, states, x_b):
     return N, target, ranked, tuple(candidates)
 
 
-def _kuhn_match(ctx, forced, forbidden, remaining, available, deadline):
+def _AugPath_matching(ctx, forced, forbidden, remaining, available, deadline):
     """Return one matching inside a forced/forbidden daily region."""
     N, _target, _ranked, candidates = ctx
     if PROFILING:
-        PROFILE["kuhn_calls"] += 1
+        PROFILE["AugPath_matching_calls"] += 1
     if time.time() > deadline:
         raise DeadlineExceeded
 
@@ -431,14 +328,57 @@ def _kuhn_match(ctx, forced, forbidden, remaining, available, deadline):
     return assignment
 
 
-def _iter_day_matchings(ctx, deadline):
-    """Lazily enumerate every daily assignment by disjoint Kuhn regions."""
+def _rotated_context(ctx, order, n_s):
+    """Reorder each label's candidates while preserving its eligibility set."""
+    N, target, _ranked, candidates = ctx
+    candidate_sets = tuple(set(group) for group in candidates)
+    rotated = []
+    for lab_idx, lab in enumerate(WORK):
+        group = [nurse for nurse in order if nurse in candidate_sets[lab_idx]]
+        if lab != "B":
+            group.sort(key=lambda nurse: 0 if nurse >= n_s else 1)
+        rotated.append(tuple(group))
+    return N, target, tuple(order), tuple(rotated)
+
+
+def _iter_AugPath_warmup(ctx, prob, deadline):
+    """Yield up to five distinct rotated AugPath_matching assignments."""
+    _N, target, ranked, _candidates = ctx
+    workers = sum(target)
+    seen = set()
+    variant_count = min(AUGPATH_WARMUP_VARIANTS, max(1, len(ranked)))
+
+    for rotation in range(variant_count):
+        order = ranked[rotation:] + ranked[:rotation]
+        rotated_ctx = _rotated_context(ctx, order, prob.N_s)
+        assignment = None
+        for pool in (order[:workers], order):
+            assignment = _AugPath_matching(
+                rotated_ctx, (), frozenset(), target, pool, deadline,
+            )
+            if assignment is not None:
+                break
+        if assignment is None:
+            if rotation == 0:
+                return
+            continue
+        key = tuple(assignment)
+        if key in seen:
+            continue
+        seen.add(key)
+        if PROFILING:
+            PROFILE["candidates_yielded"] += 1
+        yield assignment
+
+
+def _iter_day_matchings(ctx, deadline, skip):
+    """Lazily enumerate every daily assignment by disjoint matching regions."""
     _N, target, ranked, _candidates = ctx
 
     def visit(forced, forbidden, remaining, available):
         if time.time() > deadline:
             raise DeadlineExceeded
-        witness = _kuhn_match(
+        witness = _AugPath_matching(
             ctx, forced, forbidden, remaining, available, deadline,
         )
         if witness is None:
@@ -446,8 +386,10 @@ def _iter_day_matchings(ctx, deadline):
 
         if PROFILING:
             PROFILE["region_expansions"] += 1
-            PROFILE["candidates_yielded"] += 1
-        yield witness
+        if tuple(witness) not in skip:
+            if PROFILING:
+                PROFILE["candidates_yielded"] += 1
+            yield witness
 
         available_set = set(available)
         witness_edges = []
@@ -475,14 +417,28 @@ def _iter_day_matchings(ctx, deadline):
 
 
 def iter_day_candidates(prob, day, states, xb_values, deadline):
-    """Enumerate complete daily assignments for each feasible B count."""
+    """Try the AugPath warmup, then enumerate all remaining daily assignments."""
+    seen = set()
+
     for x_b in xb_values:
         if PROFILING:
             PROFILE["day_attempts"] += 1
         ctx = _prepare_day(prob, day, states, x_b)
         if ctx is None:
             continue
-        yield from _iter_day_matchings(ctx, deadline)
+        for assignment in _iter_AugPath_warmup(ctx, prob, deadline):
+            seen.add(tuple(assignment))
+            yield assignment
+
+    for x_b in xb_values:
+        if PROFILING:
+            PROFILE["day_attempts"] += 1
+        ctx = _prepare_day(prob, day, states, x_b)
+        if ctx is None:
+            continue
+        for assignment in _iter_day_matchings(ctx, deadline, seen):
+            seen.add(tuple(assignment))
+            yield assignment
 
 
 class Frame:
@@ -596,7 +552,7 @@ def search(prob, deadline):
     return roster
 
 
-# ── 14. I/O, profiling output, and entry point ───────────────────────────────
+# ── 13. I/O, profiling output, and entry point ───────────────────────────────
 
 def _valid_instance(N, D, Ns, Ng, m, a, e, days, leaves):
     if N < 0 or D < 0 or Ns < 0 or Ng < 0:
@@ -627,18 +583,18 @@ def write_json(path, obj):
 
 def _append_csp_stats(input_path):
     p   = Path(input_path)
-    out = Path(__file__).resolve().parent / "evaluation" / "kuhn_stats.csv"
+    out = Path(__file__).resolve().parent / "evaluation" / "AugPath_matching_stats.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     write_header = not out.is_file()
     with out.open("a", newline="", encoding="utf-8") as f:
         if write_header:
             f.write(
-                "suite,test,day_search_us,day_attempts,kuhn_calls,"
+                "suite,test,day_search_us,day_attempts,AugPath_matching_calls,"
                 "region_expansions,candidates_yielded\n"
             )
         f.write(
             f"{p.parent.name},{p.name},{PROFILE['day_search_us']},{PROFILE['day_attempts']},"
-            f"{PROFILE['kuhn_calls']},{PROFILE['region_expansions']},"
+            f"{PROFILE['AugPath_matching_calls']},{PROFILE['region_expansions']},"
             f"{PROFILE['candidates_yielded']}\n"
         )
 
@@ -652,7 +608,7 @@ def main():
             "search_us": 0,
             "day_search_us": 0,
             "day_attempts": 0,
-            "kuhn_calls": 0,
+            "AugPath_matching_calls": 0,
             "region_expansions": 0,
             "candidates_yielded": 0,
         })

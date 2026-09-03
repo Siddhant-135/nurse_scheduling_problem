@@ -6235,10 +6235,42 @@
           "result": "FAIL"
         }
       ]
+    },
+    {
+      "run_at": "2026-09-03T07:06:49.096779+00:00",
+      "failures": []
+    },
+    {
+      "run_at": "2026-09-03T07:12:13.620487+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test615.csv",
+          "part": "a",
+          "result": "FAIL"
+        }
+      ]
+    },
+    {
+      "run_at": "2026-09-03T07:12:28.861954+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test615.csv",
+          "part": "a",
+          "result": "FAIL"
+        },
+        {
+          "suite": "suite_004",
+          "test": "test1.csv",
+          "part": "a",
+          "result": "FAIL"
+        }
+      ]
     }
   ],
   "sum": {
-    "runs": 2,
-    "total_failures": 1038
+    "runs": 5,
+    "total_failures": 1041
   }
 }

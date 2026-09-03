@@ -1,2 +1,0 @@
-suite,test,day_search_us,day_attempts,nodes,forward_prunes,backtracks,candidates_yielded,kuhn_calls,kuhn_cache_hits,region_expansions,dead_region_prunes,nogood_prunes,learned_singletons,learned_pairs,fallback_yields
-tmp,t615.csv,83321053,643398,11796104,0,0,3915147,11796104,0,3915114,0,0,0,0,955827
