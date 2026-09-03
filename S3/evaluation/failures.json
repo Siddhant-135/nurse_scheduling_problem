@@ -1,66 +1,16 @@
 {
   "runs": [
     {
-      "run_at": "2026-09-03T02:07:39.657260+00:00",
+      "run_at": "2026-09-03T03:37:41.902314+00:00",
       "failures": [
         {
           "suite": "suite_001",
-          "test": "test143.csv",
+          "test": "test615.csv",
           "error": "incorrect"
         },
         {
-          "suite": "suite_001",
-          "test": "test32.csv",
-          "error": "incorrect"
-        },
-        {
-          "suite": "suite_001",
-          "test": "test435.csv",
-          "error": "incorrect"
-        },
-        {
-          "suite": "suite_001",
-          "test": "test456.csv",
-          "error": "incorrect"
-        },
-        {
-          "suite": "suite_001",
-          "test": "test490.csv",
-          "error": "incorrect"
-        },
-        {
-          "suite": "suite_001",
-          "test": "test547.csv",
-          "error": "incorrect"
-        },
-        {
-          "suite": "suite_001",
-          "test": "test555.csv",
-          "error": "incorrect"
-        },
-        {
-          "suite": "suite_001",
-          "test": "test583.csv",
-          "error": "incorrect"
-        },
-        {
-          "suite": "suite_001",
-          "test": "test639.csv",
-          "error": "incorrect"
-        },
-        {
-          "suite": "suite_001",
-          "test": "test656.csv",
-          "error": "incorrect"
-        },
-        {
-          "suite": "suite_001",
-          "test": "test668.csv",
-          "error": "incorrect"
-        },
-        {
-          "suite": "suite_002",
-          "test": "test3.csv",
+          "suite": "suite_004",
+          "test": "test1.csv",
           "error": "incorrect"
         }
       ]
@@ -68,6 +18,6 @@
   ],
   "sum": {
     "runs": 1,
-    "total_failures": 12
+    "total_failures": 2
   }
 }
