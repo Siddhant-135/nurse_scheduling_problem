@@ -1,29 +1,12 @@
 """
-Nurse Rostering — Part A: Constraint Satisfaction Solver
-
-Search strategy (top-level):
-  Day-by-day DFS with undo-deltas and a transposition table.
-  The day generator first tries five cheap AugPath warmup variants for every
-  feasible B-count. If those candidates fail downstream, complete
-  forced/forbidden-region enumeration resumes lazily and skips warmup results.
-
-Code layout (top-to-bottom):
-  1.  Imports
-  2.  Constants and transition tables
-  3.  Profiling (opt-in via env PROFILE=1)
-  4.  Problem representation and state
-  5.  Nurse domain computation
-  6.  Structural feasibility precheck
-  7.  Day-state management (apply / undo / signature)
-  8.  Nurse ordering and AugPath_matching helpers
-  9.  Per-day context preparation
-  10. Complete assignment enumeration
-  11. Day-level candidate iteration
-  12. Backtracking search
-  13. I/O and entry point
+Nurse Rostering — Part A.
 """
 
-# ── 1. imports ────────────────────────────────────────────────────────────────
+# ##############################################################################
+# 1. LOGISTICS
+# ##############################################################################
+# (1) imports  (2) knobs / tables that aren't the automaton  (3) profiling
+# then parse_input.
 
 import csv
 import json
@@ -33,31 +16,10 @@ import time
 from bisect import bisect_right
 from pathlib import Path
 
-# ── 2. constants and transition tables ────────────────────────────────────────
-
-# H2/H3/H6: legal next-shift given previous shift, encoded as automaton edges.
-# LEGAL_WITH_B applies to surgical nurses on surgical days.
-LEGAL_NO_B = {
-    "R": ("M", "A", "E", "R"),
-    "A": ("M", "A", "E", "R"),
-    "M": ("A", "E", "R"),        # no consecutive morning
-    "E": ("A", "E", "R"),        # no morning after evening
-    "B": ("E", "R"),             # B starts in morning → same as M for H2/H6
-}
-LEGAL_WITH_B = {
-    "R": ("M", "A", "E", "B", "R"),
-    "A": ("M", "A", "E", "B", "R"),
-    "M": ("A", "E", "R"),        # no B after M (consecutive morning)
-    "E": ("A", "E", "R"),        # no B after E (morning after evening)
-    "B": ("E", "R"),
-}
-
-WORK       = ("B", "M", "A", "E")          # assignable shifts (not rest)
+WORK       = ("B", "M", "A", "E")
 WORK_INDEX = {lab: idx for idx, lab in enumerate(WORK)}
-SHIFT_COST = {"M": 1, "A": 1, "E": 1, "B": 2}   # K-units consumed per shift
+SHIFT_COST = {"M": 1, "A": 1, "E": 1, "B": 2}   # H8: B eats 2 of K
 AUGPATH_WARMUP_VARIANTS = 2
-
-# ── 3. profiling (opt-in via PROFILE=1 environment variable) ──────────────────
 
 PROFILE = {
     "search_us": 0,
@@ -73,7 +35,6 @@ PROFILING = os.environ.get("PROFILE") == "1"
 class DeadlineExceeded(Exception):
     pass
 
-# ── 4. problem representation and state ───────────────────────────────────────
 
 def parse_input(input_csv):
     with open(input_csv, "r") as f:
@@ -84,6 +45,10 @@ def parse_input(input_csv):
             row["days"], int(row["K"]), row["leaves"],
         )
 
+
+# ##############################################################################
+# 2. CLASSES
+# ##############################################################################
 
 class Problem:
     def __init__(self, N, D, N_s, N_g, m, a, e, T, days, K, leaves):
@@ -149,7 +114,60 @@ def init_states(prob):
     ]
 
 
-# ── 5. nurse domain computation ───────────────────────────────────────────────
+class Frame:
+    __slots__ = ("applied", "snapshots", "sig", "_gen")
+
+    def __init__(self, sig):
+        self.applied = False
+        self.snapshots = None
+        self.sig      = sig
+        self._gen     = None
+
+
+# ##############################################################################
+# 3. NURSE-LEVEL CONSTRAINTS
+# ##############################################################################
+#
+# Hard constraints, where they actually live:
+#
+#   H1  one label in {M,A,E,R,B} per (nurse, day). B = surgical only.
+#       domain here; matching fills every nurse; B-list is surgical-only.
+#   H2  no two consecutive mornings.  {M,B} both count as morning.
+#       automaton: after M/B, next is A/E/R (no M, no B).
+#   H3  no morning after evening.
+#       automaton: after E, next is A/E/R.
+#   H4  exact daily m / a / e. B counts toward both m and a.
+#       NOT here — that's the day's target tuple + saturating matching.
+#   H5  no 6 consecutive work days. D<=5: ignore.
+#       days_to_rest, forced R when it hits 0. leave days also reset it.
+#   H6  B today => tomorrow is R or E, not M/A.
+#       automaton after B: only E, R.
+#   H7  every S day has ≥1 B.
+#       xb_values starts at 1 on S days. precheck: some surgical not on leave.
+#   H8  ≤K shift-units total. B costs 2.
+#       shifts_remaining; drop B if <2, force R if <1.
+#   H9  leave day => R.
+#       forced_r in nurse_domain; leave calendar on Problem.
+#
+# So this section is H1/H2/H3/H5/H6/H8/H9 on a single nurse.
+# H4 + H7 need the whole day; they fire in §4 / matching.
+# apply_day is where the automaton actually walks forward.
+
+LEGAL_NO_B = {
+    "R": ("M", "A", "E", "R"),
+    "A": ("M", "A", "E", "R"),
+    "M": ("A", "E", "R"),        # no consecutive morning
+    "E": ("A", "E", "R"),        # no morning after evening
+    "B": ("E", "R"),             # B starts in morning → same as M for H2/H6
+}
+LEGAL_WITH_B = {
+    "R": ("M", "A", "E", "B", "R"),
+    "A": ("M", "A", "E", "B", "R"),
+    "M": ("A", "E", "R"),        # no B after M (consecutive morning)
+    "E": ("A", "E", "R"),        # no B after E (morning after evening)
+    "B": ("E", "R"),
+}
+
 
 def nurse_domain(prev_shift, is_surgical, day_type, shifts_remaining, forced_r):
     """Allowed shifts for a nurse given automaton state and constraints (H2/H3/H6/H8/H9)."""
@@ -164,7 +182,26 @@ def nurse_domain(prev_shift, is_surgical, day_type, shifts_remaining, forced_r):
     return acts
 
 
-# ── 6. structural feasibility precheck ────────────────────────────────────────
+def _rank_nurses(nurses, states):
+    """
+    Base pool ordering for AugPath_matching.
+    Priority (ascending key = higher priority):
+      1. More remaining K budget first (load-balance).
+      2. Fewer days until forced rest (use soon-constrained nurses early).
+      3. Lower nurse index as tiebreaker.
+    """
+    return sorted(
+        nurses,
+        key=lambda i: (-states[i].shifts_remaining, states[i].days_to_rest, i),
+    )
+
+
+# ##############################################################################
+# 4. DAY-LEVEL MACHINERY
+# ##############################################################################
+# H4 lives in _prepare_day (the (B, M, A, E) demand).
+# H7: S day => x_B >= 1, and the precheck below.
+# apply/undo walk H2/H3/H5/H6/H8 into the next day's NurseState.
 
 def feasibility_precheck(prob):
     """Structural check: every S day has at least one non-leave surgical nurse."""
@@ -175,8 +212,6 @@ def feasibility_precheck(prob):
             return False
     return True
 
-
-# ── 7. day-state management ───────────────────────────────────────────────────
 
 def apply_day(prob, day, states, assignment):
     snapshots = [st.snapshot() for st in states]
@@ -209,22 +244,6 @@ def state_signature(prob, day, states):
         (i < prob.N_s, st.snapshot(), prob.leave_suffix[i][day])
         for i, st in enumerate(states)
     ))
-
-
-# ── 8. nurse ordering and AugPath_matching helpers ───────────────────────────
-
-def _rank_nurses(nurses, states):
-    """
-    Base pool ordering for AugPath_matching.
-    Priority (ascending key = higher priority):
-      1. More remaining K budget first (load-balance).
-      2. Fewer days until forced rest (use soon-constrained nurses early).
-      3. Lower nurse index as tiebreaker.
-    """
-    return sorted(
-        nurses,
-        key=lambda i: (-states[i].shifts_remaining, states[i].days_to_rest, i),
-    )
 
 
 def _prepare_day(prob, day, states, x_b):
@@ -266,6 +285,12 @@ def _prepare_day(prob, day, states, x_b):
         candidates.append(tuple(ordered))
     return N, target, ranked, tuple(candidates)
 
+
+# ##############################################################################
+# 5. AUGPATH MACHINERY
+# ##############################################################################
+# One saturating matching, or none. Warmup = 2 rotations of the ranked pool.
+# _iter_day_matchings is the complete leftover generator (witness split).
 
 def _AugPath_matching(ctx, forced, forbidden, remaining, available, deadline):
     """Return one matching inside a forced/forbidden daily region."""
@@ -416,6 +441,13 @@ def _iter_day_matchings(ctx, deadline, skip):
     yield from visit((), frozenset(), target, ranked)
 
 
+# ##############################################################################
+# 6. FORWARD PRUNE HEURISTICS
+# ##############################################################################
+# Sound. If these fail, that assignment cannot finish the remaining S days.
+# Aggregate: leftover surgical K//2 vs leftover S days.
+# Interval: same idea, but consecutive-B + leave, every [L,R] window.
+
 def _aggregate_b_capacity_feasible(prob, next_day, states):
     """Check that surgical K can pay for one B on every remaining S day."""
     remaining_s = prob.days.count("S", next_day)
@@ -493,6 +525,10 @@ def _b_capacity_feasible(prob, day, states, assignment):
         undo_day(states, snapshots)
 
 
+# ##############################################################################
+# 7. THE SEARCH BEGINS
+# ##############################################################################
+
 def iter_day_candidates(prob, day, states, xb_values, deadline):
     """Try the AugPath warmup, then enumerate all remaining daily assignments."""
     seen = set()
@@ -518,16 +554,6 @@ def iter_day_candidates(prob, day, states, xb_values, deadline):
             seen.add(tuple(assignment))
             if _b_capacity_feasible(prob, day, states, assignment):
                 yield assignment
-
-
-class Frame:
-    __slots__ = ("applied", "snapshots", "sig", "_gen")
-
-    def __init__(self, sig):
-        self.applied = False
-        self.snapshots = None
-        self.sig      = sig
-        self._gen     = None
 
 
 def build_frame(prob, day, states, deadline):
@@ -631,7 +657,9 @@ def search(prob, deadline):
     return roster
 
 
-# ── 13. I/O, profiling output, and entry point ───────────────────────────────
+# ##############################################################################
+# 8. FINAL LOGISTICS
+# ##############################################################################
 
 def _valid_instance(N, D, Ns, Ng, m, a, e, days, leaves):
     if N < 0 or D < 0 or Ns < 0 or Ng < 0:
