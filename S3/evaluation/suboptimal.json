@@ -1,0 +1,15 @@
+{
+  "runs": [
+    {
+      "run_at": "2026-09-03T04:29:28.780372+00:00",
+      "count": 0,
+      "total_gap": 0,
+      "cases": []
+    }
+  ],
+  "sum": {
+    "runs": 1,
+    "total_suboptimal": 0,
+    "total_gap": 0
+  }
+}
