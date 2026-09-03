@@ -179,12 +179,30 @@
         "PASS": 300,
         "FAIL": 1
       }
+    },
+    {
+      "run_at": "2026-09-03T09:10:20.295306+00:00",
+      "solution_dir": "/Users/preesha/Documents/My_Files/SEM5/COL333/Assignments/Assignment1/CuSP/P3",
+      "parts": [
+        "b"
+      ],
+      "total": 33,
+      "passed": 33,
+      "pass_rate_pct": 100.0,
+      "elapsed_s": 67.1755,
+      "verdicts": {
+        "MATCHED": 32,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 0,
+        "PASS": 1,
+        "FAIL": 0
+      }
     }
   ],
   "sum": {
-    "runs": 10,
-    "total": 6127,
-    "passed": 6109,
+    "runs": 11,
+    "total": 6160,
+    "passed": 6142,
     "pass_rate_pct": 99.71
   }
 }

@@ -1,9 +1,9 @@
 checker: ../a1_checker
 
 suites:
-  suite_001: 1
-  suite_002: 0
-  suite_003: 0
+  suite_001: 0
+  suite_002: 1
+  suite_003: 1
   suite_004: 0
 
 # null = use suites above; inline list only (parser does not support YAML block lists)
