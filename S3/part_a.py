@@ -10,6 +10,9 @@ PROFILE = {
     "maxflow_us": 0, "search_us": 0, "maxflow_calls": 0,
     "day_search_us": 0, "day_attempts": 0, "nodes": 0,
     "forward_prunes": 0, "backtracks": 0, "candidates_yielded": 0,
+    "kuhn_calls": 0, "kuhn_cache_hits": 0, "region_expansions": 0,
+    "dead_region_prunes": 0, "nogood_prunes": 0,
+    "learned_singletons": 0, "learned_pairs": 0, "fallback_yields": 0,
 }
 PROFILING = os.environ.get("PROFILE") == "1"
 
@@ -29,9 +32,16 @@ LEGAL_WITH_B = {
     "B": ("E", "R"),
 }
 WORK = ("B", "M", "A", "E")
+WORK_INDEX = {lab: idx for idx, lab in enumerate(WORK)}
 SHIFT_COST = {"M": 1, "A": 1, "E": 1, "B": 2}
-MAX_DAY_CANDIDATES = 5  # systematic stand-in for P1's 5 matching variants
-KUHN_LABEL_BIAS = "none"  # "incumbency" or "anti-incumbency" for experiments
+MAX_DAY_CANDIDATES = 5  # direct in-code knob; benchmarked against 0 and 1
+MAX_REGION_CACHE = 4096
+MAX_DEAD_REGIONS = 256
+MAX_NOGOOD_PROBES = 64
+
+
+class DeadlineExceeded(Exception):
+    pass
 
 
 def parse_input(input_csv):
@@ -155,15 +165,23 @@ def state_signature(prob, day, states):
     ))
 
 
-def _lcv_key(lab, i, prev_labels, dom, states, n_s, target):
-    # incumbency: carry-forward without a swap when yesterday's label is still legal.
-    incumb = 0 if prev_labels[i] == lab else 1
-    # fewer other demanded work labels: consume the least-flexible nurse first.
-    flex = sum(1 for x in WORK if x != lab and x in dom[i] and target[x] > 0)
-    # general before surgical on non-B: preserve B-capable nurses.
-    gen = 0 if (lab != "B" and i >= n_s) else 1
-    # larger remaining K: avoid exhausting scarce budgets.
-    return (incumb, flex, gen, -states[i].shifts_remaining, i)
+def _rank_nurses(nurses, states):
+    """Shared base order: use high-K nurses, then nurses closest to rest."""
+    return sorted(
+        nurses,
+        key=lambda i: (-states[i].shifts_remaining, states[i].days_to_rest, i),
+    )
+
+
+def _ordered_candidates(lab, nurses, prob, states, dom, forbidden):
+    """Filter in pool order; for non-B, preserve that order within nurse type."""
+    cand = [
+        i for i in nurses
+        if lab in dom[i] and (i, lab) not in forbidden
+    ]
+    if lab != "B":
+        cand.sort(key=lambda i: 0 if i >= prob.N_s else 1)
+    return cand
 
 
 def _prepare_day(prob, day, states, prev_labels, x_b):
@@ -192,238 +210,271 @@ def _prepare_day(prob, day, states, prev_labels, x_b):
     return N, day_type, target, workers, forced, dom, free
 
 
-def _iter_kuhn(ctx, prob, day, states, prev_labels, cap):
-    """Fast path: yield up to `cap` distinct assignments via augmenting-path matching."""
-    N, day_type, target, workers, forced, dom, free = ctx
+def _kuhn_match(ctx, prob, states, region_forced=(), forbidden=frozenset(),
+                pool=None, deadline=None):
+    """Return one assignment satisfying a constrained daily matching region."""
+    N, day_type, target, workers, forced_rest, dom, free = ctx
+    if PROFILING:
+        PROFILE["kuhn_calls"] += 1
+        PROFILE["nodes"] += 1
+    if deadline is not None and time.time() > deadline:
+        raise DeadlineExceeded
+
+    forced_map = {}
+    remaining = {lab: target[lab] for lab in WORK}
+    assignment = ["R"] * N
+    free_set = set(free)
+    for nurse, lab in region_forced:
+        if (
+            nurse not in free_set or lab not in WORK or lab not in dom[nurse]
+            or (nurse, lab) in forbidden
+            or (nurse in forced_map and forced_map[nurse] != lab)
+        ):
+            return None
+        if nurse in forced_map:
+            continue
+        forced_map[nurse] = lab
+        remaining[lab] -= 1
+        if remaining[lab] < 0:
+            return None
+        assignment[nurse] = lab
+
+    base_pool = list(pool) if pool is not None else _rank_nurses(free, states)
+    available = [i for i in base_pool if i not in forced_map and not forced_rest[i]]
+    if sum(remaining.values()) > len(available):
+        return None
+
+    candidates = {}
+    for lab in WORK:
+        candidates[lab] = _ordered_candidates(
+            lab, available, prob, states, dom, forbidden,
+        )
+        if len(candidates[lab]) < remaining[lab]:
+            return None
+
+    live_labels = [lab for lab in WORK if remaining[lab] > 0]
+    live_labels.sort(key=lambda lab: (
+        0 if lab == "B" else 1,
+        len(candidates[lab]) - remaining[lab],
+        WORK_INDEX[lab],
+    ))
+    slots = []
+    for lab in live_labels:
+        slots.extend([lab] * remaining[lab])
+    if not slots:
+        return assignment
+
+    nurses_of = [candidates[lab] for lab in slots]
+    own = [-1] * N
+
+    def dfs_slot(slot, seen_n):
+        for nurse in nurses_of[slot]:
+            if seen_n[nurse]:
+                continue
+            seen_n[nurse] = True
+            if own[nurse] < 0 or dfs_slot(own[nurse], seen_n):
+                own[nurse] = slot
+                return True
+        return False
+
+    for slot in range(len(slots)):
+        if deadline is not None and time.time() > deadline:
+            raise DeadlineExceeded
+        if not dfs_slot(slot, [False] * N):
+            if PROFILING:
+                PROFILE["backtracks"] += 1
+            return None
+    for nurse, slot in enumerate(own):
+        if slot >= 0:
+            assignment[nurse] = slots[slot]
+    return assignment
+
+
+def _iter_kuhn(ctx, prob, states, cap, deadline):
+    """Fast path: yield up to `cap` distinct assignments via Kuhn variants."""
+    N, day_type, target, workers, forced_rest, dom, free = ctx
     if workers == 0:
         if PROFILING:
             PROFILE["candidates_yielded"] += 1
         yield ["R"] * N
         return
 
-    slots = []
-    for lab in WORK:
-        slots.extend([lab] * target[lab])
-    nslots = len(slots)
-    ranked = sorted(free, key=lambda i: (-states[i].shifts_remaining, states[i].days_to_rest, i))
-
-    def kuhn(pool):
-        pool_set = set(pool)
-        nurses_of = [[] for _ in range(nslots)]
-        for s, lab in enumerate(slots):
-            cand = [n for n in pool if lab in dom[n]]
-            if lab != "B":
-                if KUHN_LABEL_BIAS == "incumbency":
-                    label_bias = lambda n: 0 if prev_labels[n] == lab else 1
-                elif KUHN_LABEL_BIAS == "anti-incumbency":
-                    label_bias = lambda n: 0 if prev_labels[n] != lab else 1
-                else:
-                    label_bias = lambda n: 0
-                cand.sort(key=lambda n: (
-                    0 if n >= prob.N_s else 1,
-                    label_bias(n),
-                ))
-            nurses_of[s] = cand
-        own = [-1] * N
-        if PROFILING:
-            PROFILE["nodes"] += 1
-
-        def dfs_slot(s, seen_n):
-            for n in nurses_of[s]:
-                if n not in pool_set or seen_n[n]:
-                    continue
-                seen_n[n] = True
-                if own[n] < 0 or dfs_slot(own[n], seen_n):
-                    own[n] = s
-                    return True
-            return False
-
-        for s in range(nslots):
-            if not dfs_slot(s, [False] * N):
-                if PROFILING:
-                    PROFILE["backtracks"] += 1
-                return None
-        asg = ["R"] * N
-        for n, sl in enumerate(own):
-            if sl >= 0:
-                asg[n] = slots[sl]
-        return asg
+    ranked = _rank_nurses(free, states)
 
     def match_variant(rot):
         order = ranked[rot:] + ranked[:rot]
-        for k in (workers, len(order)):
-            asg = kuhn(order[:k])
-            if asg is not None:
-                return asg
+        for size in (workers, len(order)):
+            assignment = _kuhn_match(
+                ctx, prob, states, pool=order[:size], deadline=deadline,
+            )
+            if assignment is not None:
+                return assignment
         return None
 
     seen = set()
-    nfree = len(ranked)
-    yielded = 0
-    for v in range(min(cap, max(1, nfree))):
-        asg = match_variant(v)
-        if asg is None:
-            if v == 0:
+    for variant in range(min(cap, max(1, len(ranked)))):
+        assignment = match_variant(variant)
+        if assignment is None:
+            if variant == 0:
                 return
             continue
-        key = tuple(asg)
+        key = tuple(assignment)
         if key in seen:
             continue
         seen.add(key)
         if PROFILING:
             PROFILE["candidates_yielded"] += 1
-        yielded += 1
-        yield asg
+        yield assignment
 
 
-def _swap_csp_fallback(ctx, prob, day, states, prev_labels, skip):
-    """Complete swap-CSP: exact tokens, B-first/MRV, forward check, no branch cap."""
-    N, day_type, target, workers, forced, dom, free = ctx
-    if workers == 0:
-        key = tuple(["R"] * N)
-        if key not in skip:
+def _split_edge_key(edge, ctx, prob, states, forced, forbidden):
+    """Put specialist/scarce/high-impact witness decisions first."""
+    nurse, lab = edge
+    N, day_type, target, workers, forced_rest, dom, free = ctx
+    forced_nurses = {i for i, _ in forced}
+    forced_count = sum(1 for _, x in forced if x == lab)
+    demand = target[lab] - forced_count
+    support = sum(
+        1 for i in free
+        if i not in forced_nurses and lab in dom[i] and (i, lab) not in forbidden
+    )
+    flexibility = sum(1 for x in WORK if x in dom[nurse])
+    surgical_non_b = 0 if lab != "B" and nurse < prob.N_s else 1
+    return (
+        0 if lab == "B" else 1,
+        support - demand,
+        flexibility,
+        states[nurse].shifts_remaining,
+        surgical_non_b,
+        nurse,
+    )
+
+
+def _kuhn_complete_fallback(ctx, prob, states, skip, deadline):
+    """Completion-first, disjoint enumeration of every remaining assignment."""
+    region_cache = {}
+    dead_regions = []
+    nogoods = set()
+    root_probe_cache = {}
+    probe_count = [0]
+
+    def normalize(forced, forbidden):
+        return tuple(sorted(set(forced))), frozenset(forbidden)
+
+    def cache_put(key, value):
+        if len(region_cache) >= MAX_REGION_CACHE:
+            region_cache.pop(next(iter(region_cache)))
+        region_cache[key] = None if value is None else tuple(value)
+
+    def known_dead(forced_set, forbidden):
+        for dead_forced, dead_forbidden in dead_regions:
+            if dead_forced <= forced_set and dead_forbidden <= forbidden:
+                if PROFILING:
+                    PROFILE["dead_region_prunes"] += 1
+                return True
+        return False
+
+    def remember_dead(forced_set, forbidden):
+        nonlocal dead_regions
+        if len(forced_set) + len(forbidden) > 8:
+            return
+        if any(df <= forced_set and dx <= forbidden for df, dx in dead_regions):
+            return
+        dead_regions = [
+            (df, dx) for df, dx in dead_regions
+            if not (forced_set <= df and forbidden <= dx)
+        ]
+        if len(dead_regions) < MAX_DEAD_REGIONS:
+            dead_regions.append((forced_set, forbidden))
+
+    def root_infeasible(edges):
+        probe_key = frozenset(edges)
+        if probe_key in root_probe_cache:
+            return root_probe_cache[probe_key]
+        if probe_count[0] >= MAX_NOGOOD_PROBES:
+            return False
+        probe_count[0] += 1
+        witness = _kuhn_match(
+            ctx, prob, states, region_forced=tuple(probe_key), deadline=deadline,
+        )
+        result = witness is None
+        root_probe_cache[probe_key] = result
+        if result and probe_key not in nogoods:
+            nogoods.add(probe_key)
+            if PROFILING:
+                field = "learned_singletons" if len(probe_key) == 1 else "learned_pairs"
+                PROFILE[field] += 1
+        return result
+
+    def learn_small_nogoods(forced):
+        edges = tuple(forced)
+        for edge in edges:
+            if probe_count[0] >= MAX_NOGOOD_PROBES:
+                return
+            root_infeasible((edge,))
+        for right in range(len(edges) - 1, 0, -1):
+            for left in range(right):
+                if probe_count[0] >= MAX_NOGOOD_PROBES:
+                    return
+                root_infeasible((edges[left], edges[right]))
+
+    def visit(forced=(), forbidden=frozenset()):
+        if time.time() > deadline:
+            raise DeadlineExceeded
+        forced, forbidden = normalize(forced, forbidden)
+        forced_set = frozenset(forced)
+        if any(ng <= forced_set for ng in nogoods):
+            if PROFILING:
+                PROFILE["nogood_prunes"] += 1
+            return
+        if known_dead(forced_set, forbidden):
+            return
+
+        key = (forced, tuple(sorted(forbidden)))
+        if key in region_cache:
+            cached = region_cache[key]
+            witness = None if cached is None else list(cached)
+            if PROFILING:
+                PROFILE["kuhn_cache_hits"] += 1
+        else:
+            witness = _kuhn_match(
+                ctx, prob, states, forced, forbidden, deadline=deadline,
+            )
+            cache_put(key, witness)
+        if witness is None:
+            remember_dead(forced_set, forbidden)
+            if forced:
+                learn_small_nogoods(forced)
+            return
+
+        if PROFILING:
+            PROFILE["region_expansions"] += 1
+        witness_key = tuple(witness)
+        if witness_key not in skip:
             if PROFILING:
                 PROFILE["candidates_yielded"] += 1
-            yield ["R"] * N
-        return
+                PROFILE["fallback_yields"] += 1
+            yield witness
 
-    assign = ["R"] * N
-    need = dict(target)
-    kept = {}
-    for i in range(N):
-        if forced[i]:
-            assign[i] = "R"
-            need["R"] -= 1
-            continue
-        y = prev_labels[i]
-        if y != "R" and need.get(y, 0) > 0 and y in dom[i]:
-            kept[i] = y
-            need[y] -= 1
-    rest_tokens = []
-    for lab in ("B", "M", "A", "E", "R"):
-        rest_tokens.extend([lab] * need[lab])
-    p = 0
-    for i in range(N):
-        if forced[i]:
-            continue
-        assign[i] = kept[i] if i in kept else rest_tokens[p]
-        if i not in kept:
-            p += 1
-
-    demand = {lab: target[lab] for lab in WORK}
-    fixed = forced[:]
-    next_rank = {lab: 0 for lab in WORK}
-    order = {}
-    rank = {lab: [10 ** 9] * N for lab in WORK}
-    for lab in WORK:
-        if target[lab] <= 0:
-            order[lab] = []
-            continue
-        cands = [i for i in free if lab in dom[i]]
-        cands.sort(key=lambda i, lab=lab: _lcv_key(
-            lab, i, prev_labels, dom, states, prob.N_s, target,
+        witness_edges = [
+            (i, lab) for i, lab in enumerate(witness)
+            if lab != "R" and (i, lab) not in forced_set
+        ]
+        witness_edges.sort(key=lambda edge: _split_edge_key(
+            edge, ctx, prob, states, forced, forbidden,
         ))
-        order[lab] = cands
-        for r, i in enumerate(cands):
-            rank[lab][i] = r
+        prefix = []
+        for edge in witness_edges:
+            child_forced = forced + tuple(prefix)
+            child_forbidden = forbidden | {edge}
+            yield from visit(child_forced, child_forbidden)
+            prefix.append(edge)
 
-    def feasible():
-        tot = 0
-        for lab in WORK:
-            d = demand[lab]
-            if d <= 0:
-                continue
-            tot += d
-            sup = sum(1 for i in range(N) if not fixed[i] and lab in dom[i])
-            if sup < d:
-                return False
-        if tot:
-            we = sum(
-                1 for i in range(N)
-                if not fixed[i] and any(demand[lab] > 0 and lab in dom[i] for lab in WORK)
-            )
-            if we < tot:
-                return False
-        return True
-
-    def choose_label():
-        zslack = []
-        for lab in WORK:
-            d = demand[lab]
-            if d <= 0:
-                continue
-            sup = sum(1 for i in range(N) if not fixed[i] and lab in dom[i])
-            if sup == d:
-                zslack.append(lab)
-        if zslack:
-            if "B" in zslack:
-                return "B"
-            return min(zslack, key=lambda lab: (
-                sum(1 for i in range(N) if not fixed[i] and lab in dom[i]) - demand[lab],
-                lab,
-            ))
-        if demand["B"] > 0:
-            return "B"
-        live = [lab for lab in ("M", "A", "E") if demand[lab] > 0]
-        return min(live, key=lambda lab: (
-            sum(1 for i in range(N) if not fixed[i] and lab in dom[i]) - demand[lab],
-            lab,
-        ))
-
-    def commit(i, lab):
-        old_i = assign[i]
-        j = i
-        if old_i != lab:
-            for t in range(N):
-                if not fixed[t] and assign[t] == lab:
-                    j = t
-                    break
-            assign[i], assign[j] = assign[j], assign[i]
-        fixed[i] = True
-        return i, j, old_i
-
-    def uncommit(rec):
-        i, j, old_i = rec
-        fixed[i] = False
-        if j != i:
-            assign[i], assign[j] = assign[j], assign[i]
-        else:
-            assign[i] = old_i
-
-    def dfs():
-        if PROFILING:
-            PROFILE["nodes"] += 1
-        if not any(demand[lab] > 0 for lab in WORK):
-            key = tuple(assign)
-            if key not in skip:
-                if PROFILING:
-                    PROFILE["candidates_yielded"] += 1
-                yield assign[:]
-            return
-        if not feasible():
-            if PROFILING:
-                PROFILE["forward_prunes"] += 1
-            return
-        lab = choose_label()
-        old_nr = next_rank[lab]
-        for i in order[lab]:
-            if fixed[i] or rank[lab][i] < next_rank[lab]:
-                continue
-            next_rank[lab] = rank[lab][i] + 1
-            rec = commit(i, lab)
-            demand[lab] -= 1
-            yield from dfs()
-            demand[lab] += 1
-            uncommit(rec)
-            next_rank[lab] = old_nr
-        if PROFILING:
-            PROFILE["backtracks"] += 1
-
-    yield from dfs()
+    yield from visit()
 
 
-def iter_day_candidates(prob, day, states, prev_labels, xb_values):
-    """Phase 1: Kuhn across all x_B. Phase 2: swap-CSP only if phase 1 exhausted."""
+def iter_day_candidates(prob, day, states, prev_labels, xb_values, deadline):
+    """Phase 1: bounded Kuhn. Phase 2: complete Kuhn-region enumeration."""
     seen = set()
     for x_b in xb_values:
         if PROFILING:
@@ -431,7 +482,7 @@ def iter_day_candidates(prob, day, states, prev_labels, xb_values):
         ctx = _prepare_day(prob, day, states, prev_labels, x_b)
         if ctx is None:
             continue
-        for asg in _iter_kuhn(ctx, prob, day, states, prev_labels, MAX_DAY_CANDIDATES):
+        for asg in _iter_kuhn(ctx, prob, states, MAX_DAY_CANDIDATES, deadline):
             key = tuple(asg)
             if key in seen:
                 continue
@@ -441,7 +492,7 @@ def iter_day_candidates(prob, day, states, prev_labels, xb_values):
         ctx = _prepare_day(prob, day, states, prev_labels, x_b)
         if ctx is None:
             continue
-        for asg in _swap_csp_fallback(ctx, prob, day, states, prev_labels, seen):
+        for asg in _kuhn_complete_fallback(ctx, prob, states, seen, deadline):
             seen.add(tuple(asg))
             yield asg
 
@@ -458,7 +509,7 @@ class Frame:
         self._gen = None
 
 
-def build_frame(prob, day, states, roster):
+def build_frame(prob, day, states, roster, deadline):
     day_type = prob.days[day]
     if day_type == "S":
         b_eligible = 0
@@ -474,7 +525,9 @@ def build_frame(prob, day, states, roster):
     prev_labels = ["R"] * prob.N if day == 0 else [roster[i][day - 1] for i in range(prob.N)]
     sig = (day, state_signature(prob, day, states))
     frame = Frame(day, day_type, sig)
-    frame._gen = iter_day_candidates(prob, day, states, prev_labels, xb_values)
+    frame._gen = iter_day_candidates(
+        prob, day, states, prev_labels, xb_values, deadline,
+    )
     return frame
 
 
@@ -493,10 +546,14 @@ def search(prob, deadline):
 
     while 0 <= day < prob.D:
         if time.time() > deadline:
+            if PROFILING:
+                PROFILE["search_us"] = int(
+                    (time.perf_counter() - t_search) * 1_000_000
+                )
             return None
 
         if day == len(frames):
-            frame = build_frame(prob, day, states, roster)
+            frame = build_frame(prob, day, states, roster, deadline)
             if frame.sig in infeasible_memo:
                 frame._gen = iter(())
             frames.append(frame)
@@ -512,6 +569,12 @@ def search(prob, deadline):
             found = next(frame._gen)
         except StopIteration:
             found = None
+        except DeadlineExceeded:
+            if PROFILING:
+                PROFILE["search_us"] = int(
+                    (time.perf_counter() - t_search) * 1_000_000
+                )
+            return None
         if PROFILING:
             PROFILE["day_search_us"] += int((time.perf_counter() - t0) * 1_000_000)
 
@@ -565,16 +628,25 @@ def write_json(path, obj):
 
 def _append_csp_stats(input_path):
     p = Path(input_path)
-    out = Path(__file__).resolve().parent / "evaluation" / "csp_stats.csv"
+    out = Path(__file__).resolve().parent / "evaluation" / "kuhn_stats.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     write_header = not out.is_file()
     with out.open("a", newline="", encoding="utf-8") as f:
         if write_header:
-            f.write("suite,test,day_search_us,day_attempts,nodes,forward_prunes,backtracks,candidates_yielded\n")
+            f.write(
+                "suite,test,day_search_us,day_attempts,nodes,forward_prunes,"
+                "backtracks,candidates_yielded,kuhn_calls,kuhn_cache_hits,"
+                "region_expansions,dead_region_prunes,nogood_prunes,"
+                "learned_singletons,learned_pairs,fallback_yields\n"
+            )
         f.write(
             f"{p.parent.name},{p.name},{PROFILE['day_search_us']},{PROFILE['day_attempts']},"
             f"{PROFILE['nodes']},{PROFILE['forward_prunes']},{PROFILE['backtracks']},"
-            f"{PROFILE['candidates_yielded']}\n"
+            f"{PROFILE['candidates_yielded']},{PROFILE['kuhn_calls']},"
+            f"{PROFILE['kuhn_cache_hits']},{PROFILE['region_expansions']},"
+            f"{PROFILE['dead_region_prunes']},{PROFILE['nogood_prunes']},"
+            f"{PROFILE['learned_singletons']},{PROFILE['learned_pairs']},"
+            f"{PROFILE['fallback_yields']}\n"
         )
 
 
@@ -587,6 +659,10 @@ def main():
             "maxflow_us": 0, "search_us": 0, "maxflow_calls": 0,
             "day_search_us": 0, "day_attempts": 0, "nodes": 0,
             "forward_prunes": 0, "backtracks": 0, "candidates_yielded": 0,
+            "kuhn_calls": 0, "kuhn_cache_hits": 0, "region_expansions": 0,
+            "dead_region_prunes": 0, "nogood_prunes": 0,
+            "learned_singletons": 0, "learned_pairs": 0,
+            "fallback_yields": 0,
         })
     start = time.time()
     t_start = time.perf_counter()
