@@ -14968,11 +14968,220 @@
           "gap": 4
         }
       ]
+    },
+    {
+      "run_at": "2026-09-03T08:58:15.412966+00:00",
+      "count": 0,
+      "total_gap": 0,
+      "cases": []
+    },
+    {
+      "run_at": "2026-09-03T08:58:59.258894+00:00",
+      "count": 0,
+      "total_gap": 0,
+      "cases": []
+    },
+    {
+      "run_at": "2026-09-03T09:00:26.406712+00:00",
+      "count": 0,
+      "total_gap": 0,
+      "cases": []
+    },
+    {
+      "run_at": "2026-09-03T09:01:31.604520+00:00",
+      "count": 23,
+      "total_gap": 68,
+      "cases": [
+        {
+          "suite": "suite_001",
+          "test": "test107.csv",
+          "part": "b",
+          "our_objective": 10,
+          "model_objective": 8,
+          "gap": 2
+        },
+        {
+          "suite": "suite_001",
+          "test": "test116.csv",
+          "part": "b",
+          "our_objective": 10,
+          "model_objective": 8,
+          "gap": 2
+        },
+        {
+          "suite": "suite_001",
+          "test": "test145.csv",
+          "part": "b",
+          "our_objective": 50,
+          "model_objective": 48,
+          "gap": 2
+        },
+        {
+          "suite": "suite_001",
+          "test": "test184.csv",
+          "part": "b",
+          "our_objective": 4,
+          "model_objective": 0,
+          "gap": 4
+        },
+        {
+          "suite": "suite_001",
+          "test": "test200.csv",
+          "part": "b",
+          "our_objective": 16,
+          "model_objective": 14,
+          "gap": 2
+        },
+        {
+          "suite": "suite_001",
+          "test": "test210.csv",
+          "part": "b",
+          "our_objective": 20,
+          "model_objective": 14,
+          "gap": 6
+        },
+        {
+          "suite": "suite_001",
+          "test": "test244.csv",
+          "part": "b",
+          "our_objective": 20,
+          "model_objective": 16,
+          "gap": 4
+        },
+        {
+          "suite": "suite_001",
+          "test": "test256.csv",
+          "part": "b",
+          "our_objective": 10,
+          "model_objective": 8,
+          "gap": 2
+        },
+        {
+          "suite": "suite_001",
+          "test": "test37.csv",
+          "part": "b",
+          "our_objective": 14,
+          "model_objective": 12,
+          "gap": 2
+        },
+        {
+          "suite": "suite_001",
+          "test": "test378.csv",
+          "part": "b",
+          "our_objective": 12,
+          "model_objective": 8,
+          "gap": 4
+        },
+        {
+          "suite": "suite_001",
+          "test": "test382.csv",
+          "part": "b",
+          "our_objective": 18,
+          "model_objective": 14,
+          "gap": 4
+        },
+        {
+          "suite": "suite_001",
+          "test": "test407.csv",
+          "part": "b",
+          "our_objective": 18,
+          "model_objective": 16,
+          "gap": 2
+        },
+        {
+          "suite": "suite_001",
+          "test": "test432.csv",
+          "part": "b",
+          "our_objective": 12,
+          "model_objective": 10,
+          "gap": 2
+        },
+        {
+          "suite": "suite_001",
+          "test": "test453.csv",
+          "part": "b",
+          "our_objective": 16,
+          "model_objective": 14,
+          "gap": 2
+        },
+        {
+          "suite": "suite_001",
+          "test": "test482.csv",
+          "part": "b",
+          "our_objective": 20,
+          "model_objective": 14,
+          "gap": 6
+        },
+        {
+          "suite": "suite_001",
+          "test": "test50.csv",
+          "part": "b",
+          "our_objective": 6,
+          "model_objective": 4,
+          "gap": 2
+        },
+        {
+          "suite": "suite_001",
+          "test": "test530.csv",
+          "part": "b",
+          "our_objective": 10,
+          "model_objective": 8,
+          "gap": 2
+        },
+        {
+          "suite": "suite_001",
+          "test": "test554.csv",
+          "part": "b",
+          "our_objective": 12,
+          "model_objective": 10,
+          "gap": 2
+        },
+        {
+          "suite": "suite_001",
+          "test": "test582.csv",
+          "part": "b",
+          "our_objective": 10,
+          "model_objective": 8,
+          "gap": 2
+        },
+        {
+          "suite": "suite_001",
+          "test": "test584.csv",
+          "part": "b",
+          "our_objective": 4,
+          "model_objective": 0,
+          "gap": 4
+        },
+        {
+          "suite": "suite_001",
+          "test": "test592.csv",
+          "part": "b",
+          "our_objective": 346,
+          "model_objective": 344,
+          "gap": 2
+        },
+        {
+          "suite": "suite_001",
+          "test": "test676.csv",
+          "part": "b",
+          "our_objective": 14,
+          "model_objective": 10,
+          "gap": 4
+        },
+        {
+          "suite": "suite_001",
+          "test": "test80.csv",
+          "part": "b",
+          "our_objective": 4,
+          "model_objective": 0,
+          "gap": 4
+        }
+      ]
     }
   ],
   "sum": {
-    "runs": 11,
-    "total_suboptimal": 1862,
-    "total_gap": 276718
+    "runs": 15,
+    "total_suboptimal": 1885,
+    "total_gap": 276786
   }
 }

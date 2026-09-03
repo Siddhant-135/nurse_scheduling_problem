@@ -34,6 +34,8 @@ RESULTS_FIELDS = [
 PROFILE_FIELDS = [
     'run_at', 'suite', 'test', 'part',
     'total_us', 'search_us', 'solver_success', 'verified_correct',
+    'lower_bound', 'construction_cost', 'final_cost', 'gap',
+    'targets_us', 'construct_us', 'sa_us', 'used_fallback',
 ]
 
 
@@ -419,6 +421,9 @@ def main():
                     })
 
                     if profiling and timing:
+                        lb = timing.get('lower_bound')
+                        final_c = timing.get('final_cost')
+                        gap = (final_c - lb) if (lb is not None and final_c is not None) else ''
                         _append_csv(profile_csv, PROFILE_FIELDS, {
                             'run_at': started_iso,
                             'suite': folder_name,
@@ -428,6 +433,14 @@ def main():
                             'search_us': timing.get('search_us', ''),
                             'solver_success': int(bool(timing.get('solver_success'))),
                             'verified_correct': int(ok),
+                            'lower_bound': '' if lb is None else lb,
+                            'construction_cost': timing.get('construction_cost', ''),
+                            'final_cost': '' if final_c is None else final_c,
+                            'gap': gap,
+                            'targets_us': timing.get('targets_us', ''),
+                            'construct_us': timing.get('construct_us', ''),
+                            'sa_us': timing.get('sa_us', ''),
+                            'used_fallback': int(bool(timing.get('used_fallback'))),
                         })
 
                     model_detail = f" model_objective={model_objective}" if model_objective is not None else ""

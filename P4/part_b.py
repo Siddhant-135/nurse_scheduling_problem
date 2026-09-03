@@ -40,6 +40,16 @@ roster_to_json   = part_a.roster_to_json
 
 # ── Soft-cost helpers ─────────────────────────────────────────────────────────
 
+# Per-shift (M, A, E) contribution — B counts toward both M and A.
+_SHIFT_INC = {
+    "M": (1, 0, 0),
+    "A": (0, 1, 0),
+    "E": (0, 0, 1),
+    "B": (1, 1, 0),
+    "R": (0, 0, 0),
+}
+
+
 def _nurse_cost(M, A, E):
     tot = M + A + E
     return 3 * (M * M + A * A + E * E) - tot * tot
@@ -59,9 +69,10 @@ def _init_sc_k(prob, roster):
             s = roster[i][d]
             if s != "R":
                 k_used[i] += SHIFT_COST[s]
-                if s in ("M", "B"): sc[i][0] += 1
-                if s in ("A", "B"): sc[i][1] += 1
-                if s == "E":         sc[i][2] += 1
+                inc = _SHIFT_INC[s]
+                sc[i][0] += inc[0]
+                sc[i][1] += inc[1]
+                sc[i][2] += inc[2]
     return sc, k_used
 
 
@@ -70,16 +81,11 @@ def _init_sc_k(prob, roster):
 def _valid_transition(prev, curr, nxt):
     """True iff (prev→curr→nxt) satisfies H2, H3, H6."""
     if curr in ("M", "B"):
-        if prev in ("M", "B"): return False   # H2
-        if prev == "E":         return False   # H3
-    if curr in ("M", "A"):
-        if prev == "B":         return False   # H6 backward
-    if curr == "B":
-        if nxt not in ("R", "E"): return False  # H6 forward
-    if curr in ("M", "B"):
-        if nxt in ("M", "B"):   return False   # H2 forward
-    if curr == "E":
-        if nxt in ("M", "B"):   return False   # H3 forward
+        if prev in ("M", "B") or prev == "E": return False  # H2, H3
+        if nxt in ("M", "B"):                 return False  # H2 forward
+    if curr in ("M", "A") and prev == "B":     return False  # H6 backward
+    if curr == "B" and nxt not in ("R", "E"):  return False  # H6 forward
+    if curr == "E" and nxt in ("M", "B"):      return False  # H3 forward
     return True
 
 
@@ -144,21 +150,9 @@ def _swap_delta(i, j, X, Y, sc):
     Mj, Aj, Ej = sc[j]
     before = _nurse_cost(Mi, Ai, Ei) + _nurse_cost(Mj, Aj, Ej)
 
-    Mi2, Ai2, Ei2 = Mi, Ai, Ei
-    if X in ("M", "B"): Mi2 -= 1
-    if X in ("A", "B"): Ai2 -= 1
-    if X == "E":         Ei2 -= 1
-    if Y in ("M", "B"): Mi2 += 1
-    if Y in ("A", "B"): Ai2 += 1
-    if Y == "E":         Ei2 += 1
-
-    Mj2, Aj2, Ej2 = Mj, Aj, Ej
-    if Y in ("M", "B"): Mj2 -= 1
-    if Y in ("A", "B"): Aj2 -= 1
-    if Y == "E":         Ej2 -= 1
-    if X in ("M", "B"): Mj2 += 1
-    if X in ("A", "B"): Aj2 += 1
-    if X == "E":         Ej2 += 1
+    dX, dY = _SHIFT_INC[X], _SHIFT_INC[Y]
+    Mi2, Ai2, Ei2 = (Mi - dX[0] + dY[0], Ai - dX[1] + dY[1], Ei - dX[2] + dY[2])
+    Mj2, Aj2, Ej2 = (Mj - dY[0] + dX[0], Aj - dY[1] + dX[1], Ej - dY[2] + dX[2])
 
     return _nurse_cost(Mi2, Ai2, Ei2) + _nurse_cost(Mj2, Aj2, Ej2) - before
 
@@ -168,21 +162,13 @@ def _apply_swap(i, j, d, X, Y, roster, sc, k_used):
     roster[i][d] = Y
     roster[j][d] = X
 
-    if X in ("M", "B"): sc[i][0] -= 1
-    if X in ("A", "B"): sc[i][1] -= 1
-    if X == "E":         sc[i][2] -= 1
-    if Y in ("M", "B"): sc[i][0] += 1
-    if Y in ("A", "B"): sc[i][1] += 1
-    if Y == "E":         sc[i][2] += 1
-    k_used[i] += SHIFT_COST.get(Y, 0) - SHIFT_COST.get(X, 0)
-
-    if Y in ("M", "B"): sc[j][0] -= 1
-    if Y in ("A", "B"): sc[j][1] -= 1
-    if Y == "E":         sc[j][2] -= 1
-    if X in ("M", "B"): sc[j][0] += 1
-    if X in ("A", "B"): sc[j][1] += 1
-    if X == "E":         sc[j][2] += 1
-    k_used[j] += SHIFT_COST.get(X, 0) - SHIFT_COST.get(Y, 0)
+    dX, dY = _SHIFT_INC[X], _SHIFT_INC[Y]
+    for k in range(3):
+        sc[i][k] += dY[k] - dX[k]
+        sc[j][k] += dX[k] - dY[k]
+    dK = SHIFT_COST.get(Y, 0) - SHIFT_COST.get(X, 0)
+    k_used[i] += dK
+    k_used[j] -= dK
 
 
 # ── Day ranking and greedy pair selection ─────────────────────────────────────
@@ -190,13 +176,6 @@ def _apply_swap(i, j, d, X, Y, roster, sc, k_used):
 # A nurse with counts (k+1, k, k) has cost 2 — treat as well-balanced so they
 # can absorb a shift from someone more skewed.
 _BALANCED_COST = 2
-_SHIFT_INC = {
-    "M": (1, 0, 0),
-    "A": (0, 1, 0),
-    "E": (0, 0, 1),
-    "B": (1, 1, 0),
-    "R": (0, 0, 0),
-}
 
 
 def _imbalance(sc_i):
@@ -276,6 +255,12 @@ def _greedy_pairs(sc, N):
     pairs = []
     seen = set()
 
+    def add(i, j):
+        key = (i, j) if i < j else (j, i)
+        if key not in seen:
+            seen.add(key)
+            pairs.append(key)
+
     for a_idx, i in enumerate(imbalanced):
         sur_i, def_i = sur_def[i]
         if not sur_i:
@@ -285,17 +270,11 @@ def _greedy_pairs(sc, N):
             if not sur_j:
                 continue
             if any(s in def_j for s in sur_i) and any(s in def_i for s in sur_j):
-                key = (i, j) if i < j else (j, i)
-                if key not in seen:
-                    seen.add(key)
-                    pairs.append(key)
+                add(i, j)
 
     for i in imbalanced:
         for j in balanced:
-            key = (i, j) if i < j else (j, i)
-            if key not in seen:
-                seen.add(key)
-                pairs.append(key)
+            add(i, j)
 
     return pairs
 
@@ -338,6 +317,7 @@ def local_search(prob, roster, deadline):
         hot = [d for d in days if scores[d] > 0]
         if not hot:
             hot = days
+        hot_set = set(hot)
         pairs = _greedy_pairs(sc, N)
         for d in hot:
             if time.time() > deadline:
@@ -353,7 +333,7 @@ def local_search(prob, roster, deadline):
         # Stall: remaining days, then every leftover pair, while time remains.
         if time.time() >= deadline:
             break
-        cold = [d for d in days if d not in set(hot)]
+        cold = [d for d in days if d not in hot_set]
         for d in cold:
             if time.time() > deadline:
                 break
@@ -434,13 +414,19 @@ def main():
     best_cost = _total_cost(sc, N)
     best_roster = [row[:] for row in roster]
 
-    # Phase 3: iterated local search while time remains
-    if time.time() < deadline - 0.15:
+    # Phase 3: iterated local search while time remains.
+    # Cost is a sum of squares, so 0 is a provable global optimum — stop
+    # immediately if reached. Otherwise stop once STALL_LIMIT consecutive
+    # perturb+re-optimize rounds fail to improve on the best found, rather
+    # than always burning the full time budget on no-op iterations.
+    STALL_LIMIT = 200
+    if best_cost > 0 and time.time() < deadline - 0.15:
         current_roster = [row[:] for row in best_roster]
         current_sc, current_k = _init_sc_k(prob, current_roster)
         perturb_size = max(3, (N * D) // 50)
+        stall = 0
 
-        while time.time() < deadline - 0.05:
+        while best_cost > 0 and stall < STALL_LIMIT and time.time() < deadline - 0.05:
             _perturb(prob, current_roster, current_sc, current_k, perturb_size)
             current_roster, current_sc = local_search(prob, current_roster, deadline)
             # Recompute k_used after local_search (sc is already updated in-place)
@@ -450,7 +436,9 @@ def main():
             if cost < best_cost:
                 best_cost = cost
                 best_roster = [row[:] for row in current_roster]
+                stall = 0
             else:
+                stall += 1
                 # Restart from best
                 current_roster = [row[:] for row in best_roster]
                 current_sc, current_k = _init_sc_k(prob, current_roster)

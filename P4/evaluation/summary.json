@@ -198,12 +198,84 @@
         "PASS": 300,
         "FAIL": 1
       }
+    },
+    {
+      "run_at": "2026-09-03T08:58:15.412966+00:00",
+      "solution_dir": "/Users/preesha/Documents/My_Files/SEM5/COL333/Assignments/Assignment1/CuSP/P4",
+      "parts": [
+        "b"
+      ],
+      "total": 1,
+      "passed": 1,
+      "pass_rate_pct": 100.0,
+      "elapsed_s": 0.411,
+      "verdicts": {
+        "MATCHED": 1,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 0,
+        "PASS": 0,
+        "FAIL": 0
+      }
+    },
+    {
+      "run_at": "2026-09-03T08:58:59.258894+00:00",
+      "solution_dir": "/Users/preesha/Documents/My_Files/SEM5/COL333/Assignments/Assignment1/CuSP/P4",
+      "parts": [
+        "b"
+      ],
+      "total": 27,
+      "passed": 26,
+      "pass_rate_pct": 96.3,
+      "elapsed_s": 99.299,
+      "verdicts": {
+        "MATCHED": 26,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 0,
+        "PASS": 0,
+        "FAIL": 1
+      }
+    },
+    {
+      "run_at": "2026-09-03T09:00:26.406712+00:00",
+      "solution_dir": "/Users/preesha/Documents/My_Files/SEM5/COL333/Assignments/Assignment1/CuSP/P4",
+      "parts": [
+        "b"
+      ],
+      "total": 33,
+      "passed": 33,
+      "pass_rate_pct": 100.0,
+      "elapsed_s": 76.8317,
+      "verdicts": {
+        "MATCHED": 32,
+        "MORE_OPTIMAL": 0,
+        "SUBOPTIMAL": 0,
+        "PASS": 1,
+        "FAIL": 0
+      }
+    },
+    {
+      "run_at": "2026-09-03T09:01:31.604520+00:00",
+      "solution_dir": "/Users/preesha/Documents/My_Files/SEM5/COL333/Assignments/Assignment1/CuSP/P4",
+      "parts": [
+        "b"
+      ],
+      "total": 1000,
+      "passed": 999,
+      "pass_rate_pct": 99.9,
+      "elapsed_s": 371.6439,
+      "verdicts": {
+        "MATCHED": 673,
+        "MORE_OPTIMAL": 3,
+        "SUBOPTIMAL": 23,
+        "PASS": 300,
+        "FAIL": 1
+      }
     }
   ],
   "sum": {
-    "runs": 11,
-    "total": 5078,
-    "passed": 5063,
-    "pass_rate_pct": 99.7
+    "runs": 15,
+    "total": 6139,
+    "passed": 6122,
+    "pass_rate_pct": 99.72
   }
 }

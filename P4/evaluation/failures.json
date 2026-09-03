@@ -140,10 +140,40 @@
           "result": "FAIL"
         }
       ]
+    },
+    {
+      "run_at": "2026-09-03T08:58:15.412966+00:00",
+      "failures": []
+    },
+    {
+      "run_at": "2026-09-03T08:58:59.258894+00:00",
+      "failures": [
+        {
+          "suite": "suite_004",
+          "test": "test1.csv",
+          "part": "b",
+          "result": "FAIL"
+        }
+      ]
+    },
+    {
+      "run_at": "2026-09-03T09:00:26.406712+00:00",
+      "failures": []
+    },
+    {
+      "run_at": "2026-09-03T09:01:31.604520+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test615.csv",
+          "part": "b",
+          "result": "FAIL"
+        }
+      ]
     }
   ],
   "sum": {
-    "runs": 11,
-    "total_failures": 15
+    "runs": 15,
+    "total_failures": 17
   }
 }

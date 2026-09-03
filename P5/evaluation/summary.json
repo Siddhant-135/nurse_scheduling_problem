@@ -1,0 +1,46 @@
+{
+  "runs": [
+    {
+      "run_at": "2026-09-03T07:40:56.349781+00:00",
+      "solution_dir": "/Users/preesha/Documents/My_Files/SEM5/COL333/Assignments/Assignment1/CuSP/P5",
+      "parts": [
+        "b"
+      ],
+      "total": 1000,
+      "passed": 999,
+      "pass_rate_pct": 99.9,
+      "elapsed_s": 1739.9078,
+      "verdicts": {
+        "MATCHED": 576,
+        "MORE_OPTIMAL": 5,
+        "SUBOPTIMAL": 118,
+        "PASS": 300,
+        "FAIL": 1
+      }
+    },
+    {
+      "run_at": "2026-09-03T07:37:09.324022+00:00",
+      "solution_dir": "/Users/preesha/Documents/My_Files/SEM5/COL333/Assignments/Assignment1/CuSP/P5",
+      "parts": [
+        "b"
+      ],
+      "total": 1000,
+      "passed": 999,
+      "pass_rate_pct": 99.9,
+      "elapsed_s": 1663.3375,
+      "verdicts": {
+        "MATCHED": 573,
+        "MORE_OPTIMAL": 5,
+        "SUBOPTIMAL": 121,
+        "PASS": 300,
+        "FAIL": 1
+      }
+    }
+  ],
+  "sum": {
+    "runs": 2,
+    "total": 2000,
+    "passed": 1998,
+    "pass_rate_pct": 99.9
+  }
+}

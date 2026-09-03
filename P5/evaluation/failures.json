@@ -1,0 +1,30 @@
+{
+  "runs": [
+    {
+      "run_at": "2026-09-03T07:40:56.349781+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test615.csv",
+          "part": "b",
+          "result": "FAIL"
+        }
+      ]
+    },
+    {
+      "run_at": "2026-09-03T07:37:09.324022+00:00",
+      "failures": [
+        {
+          "suite": "suite_001",
+          "test": "test615.csv",
+          "part": "b",
+          "result": "FAIL"
+        }
+      ]
+    }
+  ],
+  "sum": {
+    "runs": 2,
+    "total_failures": 2
+  }
+}

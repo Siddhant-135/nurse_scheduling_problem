@@ -1,0 +1,19 @@
+checker: ../a1_checker
+
+suites:
+  suite_001: 1
+  suite_002: 0
+  suite_003: 0
+  suite_004: 0
+
+# null = use suites above; inline list only (parser does not support YAML block lists)
+tests: null
+
+profiling: true
+analysis: true
+save_solutions: false
+
+summary_json: evaluation/summary.json
+profile_csv: evaluation/profile.csv
+failures_json: evaluation/failures.json
+solutions_dir: evaluation/solutions

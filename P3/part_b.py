@@ -276,13 +276,19 @@ def main():
     best_cost = _total_cost(sc, N)
     best_roster = [row[:] for row in roster]
 
-    # Phase 3: iterated local search while time remains
-    if time.time() < deadline - 0.15:
+    # Phase 3: iterated local search while time remains.
+    # Cost is a sum of squares, so 0 is a provable global optimum — stop
+    # immediately if reached. Otherwise stop once STALL_LIMIT consecutive
+    # perturb+re-optimize rounds fail to improve on the best found, rather
+    # than always burning the full time budget on no-op iterations.
+    STALL_LIMIT = 200
+    if best_cost > 0 and time.time() < deadline - 0.15:
         current_roster = [row[:] for row in best_roster]
         current_sc, current_k = _init_sc_k(prob, current_roster)
         perturb_size = max(3, (N * D) // 50)
+        stall = 0
 
-        while time.time() < deadline - 0.05:
+        while best_cost > 0 and stall < STALL_LIMIT and time.time() < deadline - 0.05:
             _perturb(prob, current_roster, current_sc, current_k, perturb_size)
             current_roster, current_sc = local_search(prob, current_roster, deadline)
             # Recompute k_used after local_search (sc is already updated in-place)
@@ -292,7 +298,9 @@ def main():
             if cost < best_cost:
                 best_cost = cost
                 best_roster = [row[:] for row in current_roster]
+                stall = 0
             else:
+                stall += 1
                 # Restart from best
                 current_roster = [row[:] for row in best_roster]
                 current_sc, current_k = _init_sc_k(prob, current_roster)
