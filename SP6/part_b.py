@@ -1,46 +1,34 @@
-"""part_b.py — Nurse Rostering CSP, Part B: minimise soft-constraint cost.
+"""
+Nurse Rostering — Part B.
 
-Strategy:
-  1. Feasibility phase: run part_a's proven CSP search to get any valid roster.
-  2. Local search, two tiers so improvements land early:
-       (a) Rank days by (day-cost − moving average) plus extra rest beyond
-           the leave chart. On each day, try greedy pairs only:
-           opposite-imbalance nurses, then imbalanced × well-balanced.
-       (b) If that stall and time remains, exhaust remaining same-day pairs.
-     Accept every swap that strictly reduces soft cost and keeps hard constraints.
-  3. Iterated local search (ILS): while time remains, perturb the best roster
-     with a small number of random feasible swaps, then re-run local search.
-     Keep the best solution found.
+Hard constraints via part_a.search, then minimise
 
-The objective is:
-    C = 3*(M_i^2+A_i^2+E_i^2) - (M_i+A_i+E_i)^2  summed over nurses
-      = (M_i-A_i)^2 + (A_i-E_i)^2 + (M_i-E_i)^2  summed over nurses
-Minimised when each nurse's M/A/E counts are equal.
+    C = Σ_i [ 3(M_i² + A_i² + E_i²) − (M_i + A_i + E_i)² ]
+
+B counts toward both M and A. CLI:
+
+    python part_b.py <input_csv> <output_json>
 """
 
-import csv
-import json
-import os
+# ##############################################################################
+# 1. LOGISTICS
+# ##############################################################################
+# Imports, reuse of part_a I/O / Problem, then the shift-increment table.
+# Cost identity: 3(M²+A²+E²)-(M+A+E)² = (M-A)²+(A-E)²+(M-E)².
+
 import random
 import sys
 import time
-from pathlib import Path
 
 import part_a
 
-# ── Re-use unchanged machinery from part_a ────────────────────────────────────
+Problem         = part_a.Problem
+SHIFT_COST      = part_a.SHIFT_COST
+write_json      = part_a.write_json
+parse_input     = part_a.parse_input
+_valid_instance = part_a._valid_instance
+roster_to_json  = part_a.roster_to_json
 
-Problem          = part_a.Problem
-SHIFT_COST       = part_a.SHIFT_COST
-write_json       = part_a.write_json
-parse_input      = part_a.parse_input
-_valid_instance  = part_a._valid_instance
-roster_to_json   = part_a.roster_to_json
-
-
-# ── Soft-cost helpers ─────────────────────────────────────────────────────────
-
-# Per-shift (M, A, E) contribution — B counts toward both M and A.
 _SHIFT_INC = {
     "M": (1, 0, 0),
     "A": (0, 1, 0),
@@ -49,6 +37,13 @@ _SHIFT_INC = {
     "R": (0, 0, 0),
 }
 
+_BALANCED_COST = 2   # (k+1,k,k) costs 2; treat as well-balanced
+STALL_LIMIT    = 200
+
+
+# ##############################################################################
+# 2. SOFT COST
+# ##############################################################################
 
 def _nurse_cost(M, A, E):
     tot = M + A + E
@@ -60,9 +55,9 @@ def _total_cost(sc, N):
 
 
 def _init_sc_k(prob, roster):
-    """Compute per-nurse shift counts and K usage from a complete roster."""
+    """Per-nurse (M,A,E) counts and K usage from a complete roster."""
     N, D = prob.N, prob.D
-    sc = [[0, 0, 0] for _ in range(N)]   # [M_count, A_count, E_count]
+    sc = [[0, 0, 0] for _ in range(N)]
     k_used = [0] * N
     for i in range(N):
         for d in range(D):
@@ -76,7 +71,12 @@ def _init_sc_k(prob, roster):
     return sc, k_used
 
 
-# ── Hard-constraint checks for swaps ─────────────────────────────────────────
+# ##############################################################################
+# 3. SWAP HARD-CONSTRAINTS
+# ##############################################################################
+# Same-day pairwise swap. Coverage (H4/H7) is invariant: labels just move.
+# Check H1 (B surgical), H9 (leave stays R), H8 (K), H5 (R→work), H2/H3/H6
+# on the two neighbouring days.
 
 def _valid_transition(prev, curr, nxt):
     """True iff (prev→curr→nxt) satisfies H2, H3, H6."""
@@ -90,7 +90,7 @@ def _valid_transition(prev, curr, nxt):
 
 
 def _h5_ok_after_work(roster, i, d, D):
-    """Check H5 for nurse i on day d when day d changes from R to a work shift."""
+    """H5 for nurse i on day d when that day flips from R to work."""
     for start in range(max(0, d - 5), min(d + 1, D - 5)):
         all_work = True
         for dd in range(start, start + 6):
@@ -112,8 +112,7 @@ def _swap_feasible(prob, roster, i, j, d, X, Y, k_used):
     if Y == "B" and i >= prob.N_s: return False
     if X == "B" and j >= prob.N_s: return False
 
-    # Leave days must stay R — leave nodes already hold R and won't be X or Y
-    # (both nurses are currently non-R, and we don't swap into a leave day)
+    # Leave days must stay R
     if prob.is_leave[i][d] or prob.is_leave[j][d]: return False
 
     # K budget — changes only when B and non-B are swapped
@@ -122,27 +121,21 @@ def _swap_feasible(prob, roster, i, j, d, X, Y, k_used):
     if dK_i > 0 and k_used[i] + dK_i > K: return False
     if dK_j > 0 and k_used[j] + dK_j > K: return False
 
-    # H5 — relevant only when one party's shift becomes R (gains rest)
-    # If X=="R": i currently has rest, gains work shift Y → check H5 for i
     if X == "R":
         if not _h5_ok_after_work(roster, i, d, D): return False
     if Y == "R":
         if not _h5_ok_after_work(roster, j, d, D): return False
 
-    # Transition constraints for nurse i (now gets Y instead of X)
     prev_i = roster[i][d - 1] if d > 0 else "R"
     next_i = roster[i][d + 1] if d < D - 1 else "R"
     if not _valid_transition(prev_i, Y, next_i): return False
 
-    # Transition constraints for nurse j (now gets X instead of Y)
     prev_j = roster[j][d - 1] if d > 0 else "R"
     next_j = roster[j][d + 1] if d < D - 1 else "R"
     if not _valid_transition(prev_j, X, next_j): return False
 
     return True
 
-
-# ── Swap cost-delta computation ───────────────────────────────────────────────
 
 def _swap_delta(i, j, X, Y, sc):
     """Cost change (can be negative) from swapping X (nurse i) ↔ Y (nurse j)."""
@@ -171,12 +164,12 @@ def _apply_swap(i, j, d, X, Y, roster, sc, k_used):
     k_used[j] -= dK
 
 
-# ── Day ranking and greedy pair selection ─────────────────────────────────────
-
-# A nurse with counts (k+1, k, k) has cost 2 — treat as well-balanced so they
-# can absorb a shift from someone more skewed.
-_BALANCED_COST = 2
-
+# ##############################################################################
+# 4. DAY / PAIR HEURISTICS
+# ##############################################################################
+# Rank days by how much they reinforce current M/A/E surplus, plus leftover
+# discretionary rest. Pair opposite-imbalance nurses first, then
+# imbalanced × well-balanced.
 
 def _imbalance(sc_i):
     M, A, E = sc_i
@@ -298,7 +291,12 @@ def _try_pairs(prob, roster, sc, k_used, d, pairs, deadline):
     return improved
 
 
-# ── Local search ──────────────────────────────────────────────────────────────
+# ##############################################################################
+# 5. LOCAL SEARCH + ILS
+# ##############################################################################
+# Greedy day/pair sweep first. On stall: leftover days, then leftover pairs.
+# ILS: random feasible swaps, re-descend, keep best. Restart from incumbent
+# if a round does not improve. Cost 0 is a global min — stop.
 
 def local_search(prob, roster, deadline):
     """First-improving local search via ranked days and greedy nurse pairs.
@@ -324,13 +322,11 @@ def local_search(prob, roster, deadline):
                 break
             if _try_pairs(prob, roster, sc, k_used, d, pairs, deadline):
                 improved = True
-                # Counts moved: refresh pair ranking for later days this sweep.
                 pairs = _greedy_pairs(sc, N)
 
         if improved:
             continue
 
-        # Stall: remaining days, then every leftover pair, while time remains.
         if time.time() >= deadline:
             break
         cold = [d for d in days if d not in hot_set]
@@ -356,13 +352,11 @@ def local_search(prob, roster, deadline):
     return roster, sc
 
 
-# ── ILS perturbation ──────────────────────────────────────────────────────────
-
 def _perturb(prob, roster, sc, k_used, n_moves):
     """Perform n_moves random feasible swaps regardless of cost."""
     N, D = prob.N, prob.D
     done = 0
-    for _ in range(n_moves * 40):          # generous attempt budget
+    for _ in range(n_moves * 40):
         if done >= n_moves:
             break
         d = random.randrange(D)
@@ -377,7 +371,9 @@ def _perturb(prob, roster, sc, k_used, n_moves):
         done += 1
 
 
-# ── Main ──────────────────────────────────────────────────────────────────────
+# ##############################################################################
+# 6. THE SEARCH BEGINS
+# ##############################################################################
 
 def main():
     if len(sys.argv) != 3:
@@ -403,23 +399,15 @@ def main():
 
     prob = Problem(N, D, Ns, Ng, m, a, e, T, days, K, leaves)
 
-    # Phase 1: CSP search for feasibility (part_a — proven reliable)
     roster = part_a.search(prob, deadline)
     if roster is None:
         write_json(out_path, {})
         return
 
-    # Phase 2: local search to minimise cost
     roster, sc = local_search(prob, roster, deadline)
     best_cost = _total_cost(sc, N)
     best_roster = [row[:] for row in roster]
 
-    # Phase 3: iterated local search while time remains.
-    # Cost is a sum of squares, so 0 is a provable global optimum — stop
-    # immediately if reached. Otherwise stop once STALL_LIMIT consecutive
-    # perturb+re-optimize rounds fail to improve on the best found, rather
-    # than always burning the full time budget on no-op iterations.
-    STALL_LIMIT = 200
     if best_cost > 0 and time.time() < deadline - 0.15:
         current_roster = [row[:] for row in best_roster]
         current_sc, current_k = _init_sc_k(prob, current_roster)
@@ -429,7 +417,6 @@ def main():
         while best_cost > 0 and stall < STALL_LIMIT and time.time() < deadline - 0.05:
             _perturb(prob, current_roster, current_sc, current_k, perturb_size)
             current_roster, current_sc = local_search(prob, current_roster, deadline)
-            # Recompute k_used after local_search (sc is already updated in-place)
             _, current_k = _init_sc_k(prob, current_roster)
 
             cost = _total_cost(current_sc, N)
@@ -439,7 +426,6 @@ def main():
                 stall = 0
             else:
                 stall += 1
-                # Restart from best
                 current_roster = [row[:] for row in best_roster]
                 current_sc, current_k = _init_sc_k(prob, current_roster)
 

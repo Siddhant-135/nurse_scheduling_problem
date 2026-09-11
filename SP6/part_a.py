@@ -5,12 +5,10 @@ Nurse Rostering — Part A.
 # ##############################################################################
 # 1. LOGISTICS
 # ##############################################################################
-# (1) imports  (2) knobs / tables that aren't the automaton  (3) profiling
-# then parse_input.
+# (1) imports  (2) knobs  (3) parse_input.
 
 import csv
 import json
-import os
 import sys
 import time
 from bisect import bisect_right
@@ -20,16 +18,6 @@ WORK       = ("B", "M", "A", "E")
 WORK_INDEX = {lab: idx for idx, lab in enumerate(WORK)}
 SHIFT_COST = {"M": 1, "A": 1, "E": 1, "B": 2}   # H8: B eats 2 of K
 AUGPATH_WARMUP_VARIANTS = 2
-
-PROFILE = {
-    "search_us": 0,
-    "day_search_us": 0,
-    "day_attempts": 0,
-    "AugPath_matching_calls": 0,
-    "region_expansions": 0,
-    "candidates_yielded": 0,
-}
-PROFILING = os.environ.get("PROFILE") == "1"
 
 
 class DeadlineExceeded(Exception):
@@ -295,8 +283,6 @@ def _prepare_day(prob, day, states, x_b):
 def _AugPath_matching(ctx, forced, forbidden, remaining, available, deadline):
     """Return one matching inside a forced/forbidden daily region."""
     N, _target, _ranked, candidates = ctx
-    if PROFILING:
-        PROFILE["AugPath_matching_calls"] += 1
     if time.time() > deadline:
         raise DeadlineExceeded
 
@@ -391,8 +377,6 @@ def _iter_AugPath_warmup(ctx, prob, deadline):
         if key in seen:
             continue
         seen.add(key)
-        if PROFILING:
-            PROFILE["candidates_yielded"] += 1
         yield assignment
 
 
@@ -409,11 +393,7 @@ def _iter_day_matchings(ctx, deadline, skip):
         if witness is None:
             return
 
-        if PROFILING:
-            PROFILE["region_expansions"] += 1
         if tuple(witness) not in skip:
-            if PROFILING:
-                PROFILE["candidates_yielded"] += 1
             yield witness
 
         available_set = set(available)
@@ -534,8 +514,6 @@ def iter_day_candidates(prob, day, states, xb_values, deadline):
     seen = set()
 
     for x_b in xb_values:
-        if PROFILING:
-            PROFILE["day_attempts"] += 1
         ctx = _prepare_day(prob, day, states, x_b)
         if ctx is None:
             continue
@@ -545,8 +523,6 @@ def iter_day_candidates(prob, day, states, xb_values, deadline):
                 yield assignment
 
     for x_b in xb_values:
-        if PROFILING:
-            PROFILE["day_attempts"] += 1
         ctx = _prepare_day(prob, day, states, x_b)
         if ctx is None:
             continue
@@ -584,10 +560,7 @@ def search(prob, deadline):
     state as infeasible and backtracks.  On success, applies the assignment
     and advances.
     """
-    t_search = time.perf_counter() if PROFILING else None
     if not feasibility_precheck(prob):
-        if PROFILING:
-            PROFILE["search_us"] = int((time.perf_counter() - t_search) * 1_000_000)
         return None
 
     states          = init_states(prob)
@@ -598,10 +571,6 @@ def search(prob, deadline):
 
     while 0 <= day < prob.D:
         if time.time() > deadline:
-            if PROFILING:
-                PROFILE["search_us"] = int(
-                    (time.perf_counter() - t_search) * 1_000_000
-                )
             return None
 
         # Build a new frame for this day (first visit)
@@ -620,19 +589,12 @@ def search(prob, deadline):
 
         # Pull the next candidate from this day's generator
         found = None
-        t0    = time.perf_counter() if PROFILING else None
         try:
             found = next(frame._gen)
         except StopIteration:
             found = None
         except DeadlineExceeded:
-            if PROFILING:
-                PROFILE["search_us"] = int(
-                    (time.perf_counter() - t_search) * 1_000_000
-                )
             return None
-        if PROFILING and t0 is not None:
-            PROFILE["day_search_us"] += int((time.perf_counter() - t0) * 1_000_000)
 
         if found is not None:
             snapshots          = apply_day(prob, day, states, found)
@@ -646,14 +608,8 @@ def search(prob, deadline):
             frames.pop()
             day -= 1
             if day < 0:
-                if PROFILING:
-                    PROFILE["search_us"] = int(
-                        (time.perf_counter() - t_search) * 1_000_000
-                    )
                 return None
 
-    if PROFILING:
-        PROFILE["search_us"] = int((time.perf_counter() - t_search) * 1_000_000)
     return roster
 
 
@@ -688,39 +644,11 @@ def write_json(path, obj):
         json.dump(obj, f, separators=(",", ":"))
 
 
-def _append_csp_stats(input_path):
-    p   = Path(input_path)
-    out = Path(__file__).resolve().parent / "evaluation" / "AugPath_matching_stats.csv"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    write_header = not out.is_file()
-    with out.open("a", newline="", encoding="utf-8") as f:
-        if write_header:
-            f.write(
-                "suite,test,day_search_us,day_attempts,AugPath_matching_calls,"
-                "region_expansions,candidates_yielded\n"
-            )
-        f.write(
-            f"{p.parent.name},{p.name},{PROFILE['day_search_us']},{PROFILE['day_attempts']},"
-            f"{PROFILE['AugPath_matching_calls']},{PROFILE['region_expansions']},"
-            f"{PROFILE['candidates_yielded']}\n"
-        )
-
-
 def main():
     if len(sys.argv) != 3:
         return
     out_path = sys.argv[2]
-    if PROFILING:
-        PROFILE.update({
-            "search_us": 0,
-            "day_search_us": 0,
-            "day_attempts": 0,
-            "AugPath_matching_calls": 0,
-            "region_expansions": 0,
-            "candidates_yielded": 0,
-        })
     start = time.time()
-    t_start = time.perf_counter()
     try:
         N, D, Ns, Ng, m, a, e, T, days, K, leaves = parse_input(sys.argv[1])
     except (OSError, ValueError, KeyError, StopIteration):
@@ -739,16 +667,6 @@ def main():
 
     prob   = Problem(N, D, Ns, Ng, m, a, e, T, days, K, leaves)
     roster = search(prob, deadline)
-
-    timing_path = os.environ.get("TIMING_PATH")
-    if timing_path:
-        write_json(timing_path, {
-            "total_us": int((time.perf_counter() - t_start) * 1_000_000),
-            "search_us": PROFILE["search_us"],
-            "solver_success": roster is not None,
-        })
-    if PROFILING:
-        _append_csp_stats(sys.argv[1])
 
     if roster is None:
         write_json(out_path, {})

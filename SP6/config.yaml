@@ -6,10 +6,9 @@ suites:
   suite_003: 1
   suite_004: 1
 
-# null = use suites above; inline list only (parser does not support YAML block lists)
 tests: null
 
-profiling: true
+profiling: false
 analysis: true
 save_solutions: false
 
